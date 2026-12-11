@@ -8,11 +8,14 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.batch.item.ItemReader;
+import org.springframework.retry.support.RetryTemplate;
 
 import com._42195km.msa.userrecapservice.application.dto.client.GetRunningRecordAppResponseDto;
 import com._42195km.msa.userrecapservice.application.dto.client.RunningRecordPage;
 import com._42195km.msa.userrecapservice.application.service.client.RunningRecordClient;
 
+import feign.FeignException;
+import feign.RetryableException;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -27,6 +30,17 @@ public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppRes
 	private final LocalDateTime startDate;
 	private final LocalDateTime endDate;
 	private final int pageSize;
+
+	/**
+	 * 네트워크 오류와 5xx만 최대 3번 시도한다 (1초, 2초 간격).
+	 * 4xx(잘못된 요청, 권한 없음)는 다시 보내도 결과가 같으므로 바로 실패시킨다.
+	 */
+	private final RetryTemplate retryTemplate = RetryTemplate.builder()
+		.maxAttempts(3)
+		.exponentialBackoff(1000, 2, 5000)
+		.retryOn(RetryableException.class)
+		.retryOn(FeignException.FeignServerException.class)
+		.build();
 
 	private Iterator<GetRunningRecordAppResponseDto> records = Collections.emptyIterator();
 	/** 커서: 지금까지 받은 마지막 기록. 첫 요청 전에는 null */
@@ -60,6 +74,13 @@ public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppRes
 	private RunningRecordPage requestNextPage() {
 		LocalDateTime lastCreatedAt = lastReceived == null ? null : lastReceived.createdAt();
 		UUID lastId = lastReceived == null ? null : lastReceived.id();
-		return runningRecordClient.findRunningRecords(startDate, endDate, lastCreatedAt, lastId, pageSize);
+		// 조회는 몇 번을 보내도 데이터가 바뀌지 않으므로 같은 커서로 다시 요청해도 안전하다
+		return retryTemplate.execute(context -> {
+			if (context.getRetryCount() > 0) {
+				log.warn("러닝 기록 API 재시도 {}회: {}",
+					context.getRetryCount(), context.getLastThrowable().getMessage());
+			}
+			return runningRecordClient.findRunningRecords(startDate, endDate, lastCreatedAt, lastId, pageSize);
+		});
 	}
 }
