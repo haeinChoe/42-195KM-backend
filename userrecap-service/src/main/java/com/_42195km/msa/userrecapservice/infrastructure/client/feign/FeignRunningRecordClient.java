@@ -1,6 +1,7 @@
 package com._42195km.msa.userrecapservice.infrastructure.client.feign;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -20,7 +21,10 @@ public interface FeignRunningRecordClient {
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
 		@RequestParam(name = "endDate")
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
-		@RequestParam(name = "page") int page,
+		// null이면 쿼리 문자열에서 빠진다 (첫 요청)
+		@RequestParam(name = "lastCreatedAt", required = false)
+		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime lastCreatedAt,
+		@RequestParam(name = "lastId", required = false) UUID lastId,
 		@RequestParam(name = "size") int size
 	);
 }

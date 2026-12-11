@@ -12,6 +12,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,7 +24,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @Builder
-@Table(name = "p_running_record")
+// 월간 리캡 배치의 커서 조회가 정렬 순서 그대로 읽을 수 있도록 인덱스를 둔다
+@Table(name = "p_running_record",
+	indexes = @Index(name = "idx_running_record_created_at_id", columnList = "created_at, id"))
 @AllArgsConstructor
 @NoArgsConstructor
 public class RunningRecord extends BaseEntity {

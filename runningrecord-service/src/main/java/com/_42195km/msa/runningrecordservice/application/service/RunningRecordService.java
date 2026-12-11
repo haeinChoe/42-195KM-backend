@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 
 import com._42195km.msa.runningrecordservice.application.dto.request.CreateRunningRecordCommandDto;
 import com._42195km.msa.runningrecordservice.domain.model.RunningRecord;
@@ -22,8 +23,9 @@ public interface RunningRecordService {
 	// 검색 by UserId
 	Page<RunningRecord> searchRecords(UUID userId, LocalDateTime createdAt, Pageable pageable);
 
-	// 기간별 전체 기록 조회 (startDate 이상, endDate 미만)
-	Page<RunningRecord> getRecordsByPeriod(LocalDateTime startDate, LocalDateTime endDate, Pageable pageable);
+	// 전체 기록 중 커서 다음부터 endDate 미만까지 size건 조회
+	Slice<RunningRecord> getRecordsAfterCursor(LocalDateTime endDate, LocalDateTime lastCreatedAt, UUID lastId,
+		int size);
 
 	// 러닝 기록 삭제
 	RunningRecord deleteRecord(UUID runningRecordId);

@@ -1,6 +1,7 @@
 package com._42195km.msa.userrecapservice.infrastructure.client.feign;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.springframework.stereotype.Component;
 
@@ -17,8 +18,10 @@ public class FeignRunningRecordClientImpl implements RunningRecordClient {
 
 	@Override
 	public RunningRecordPage findRunningRecords(
-		LocalDateTime startDate, LocalDateTime endDate, int page, int size
+		LocalDateTime startDate, LocalDateTime endDate, LocalDateTime lastCreatedAt, UUID lastId, int size
 	) {
-		return feignRunningRecordClient.findRunningRecords(startDate, endDate, page, size).data();
+		return feignRunningRecordClient
+			.findRunningRecords(startDate, endDate, lastCreatedAt, lastId, size)
+			.data();
 	}
 }

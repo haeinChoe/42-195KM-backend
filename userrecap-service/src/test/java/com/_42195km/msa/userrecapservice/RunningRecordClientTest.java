@@ -7,6 +7,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -64,13 +65,18 @@ class RunningRecordClientTest {
 	}
 
 	@Test
-	void requestsPeriodAndPageAndReadsResponse() {
+	void requestsPeriodAndCursorAndReadsResponse() {
+		// DB의 시각은 마이크로초까지 있다. 커서에서 잘리면 같은 기록을 다시 읽게 된다
 		RunningRecordPage page = runningRecordClient.findRunningRecords(
-			LocalDateTime.of(2025, 3, 1, 0, 0), LocalDateTime.of(2025, 4, 1, 0, 0), 0, 500);
+			LocalDateTime.of(2025, 3, 1, 0, 0), LocalDateTime.of(2025, 4, 1, 0, 0),
+			LocalDateTime.of(2025, 3, 2, 7, 0, 0, 123_456_000),
+			UUID.fromString("33333333-3333-3333-3333-333333333333"), 500);
 
 		assertThat(requestedPath).isEqualTo("/api/v1/app/running-records");
-		assertThat(requestedQuery)
-			.contains("startDate=2025-03-01T00:00:00", "endDate=2025-04-01T00:00:00", "page=0", "size=500");
+		assertThat(requestedQuery).contains(
+			"startDate=2025-03-01T00:00:00", "endDate=2025-04-01T00:00:00",
+			"lastCreatedAt=2025-03-02T07:00:00.123456", "lastId=33333333-3333-3333-3333-333333333333",
+			"size=500");
 		assertThat(requestedRole).isEqualTo("MASTER");
 
 		assertThat(page.last()).isTrue();

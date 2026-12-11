@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -37,13 +38,19 @@ public interface RunningRecordJpaRepository extends RunningRecordRepository, Jpa
 		Pageable pageable);
 
 	@Override
+	// 커서(lastCreatedAt, lastId) 다음의 기록을 읽는다. createdAt이 같은 기록은 id로 순서를 정한다.
+	// createdAt >= :lastCreatedAt 조건은 (created_at, id) 인덱스에서 바로 그 위치부터 읽게 한다.
 	@Query("SELECT r FROM RunningRecord r "
 		+ "WHERE r.isDeleted = false "
-		+ "AND r.createdAt >= :startDate AND r.createdAt < :endDate"
+		+ "AND r.createdAt < :endDate "
+		+ "AND r.createdAt >= :lastCreatedAt "
+		+ "AND (r.createdAt > :lastCreatedAt OR r.id > :lastId) "
+		+ "ORDER BY r.createdAt, r.id"
 	)
-	Page<RunningRecord> findByPeriod(
-		@Param("startDate") LocalDateTime startDate,
+	Slice<RunningRecord> findAfterCursor(
 		@Param("endDate") LocalDateTime endDate,
+		@Param("lastCreatedAt") LocalDateTime lastCreatedAt,
+		@Param("lastId") UUID lastId,
 		Pageable pageable);
 
 	@Override

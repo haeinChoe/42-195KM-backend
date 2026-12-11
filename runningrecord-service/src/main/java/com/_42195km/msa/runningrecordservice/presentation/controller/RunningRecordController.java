@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Slice;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -99,13 +99,19 @@ public class RunningRecordController extends BaseController {
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
 		@RequestParam(name = "endDate")
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
-		@RequestParam(name = "page", defaultValue = "0") int page,
+		@RequestParam(name = "lastCreatedAt", required = false)
+		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime lastCreatedAt,
+		@RequestParam(name = "lastId", required = false) UUID lastId,
 		@RequestParam(name = "size", defaultValue = "500") int size
 	) {
-		// 페이지를 넘기는 동안 순서가 바뀌지 않도록 정렬 기준을 고정한다
-		PageRequest pageRequest = PageRequest.of(page, size, Sort.by("createdAt", "id"));
-		Page<RunningRecordForRecapResponseDto> responseDtos = runningRecordService
-			.getRecordsByPeriod(startDate, endDate, pageRequest)
+		// 커서는 "직전 응답의 마지막 기록"이다. 없으면 첫 요청이므로 startDate부터 읽는다.
+		boolean firstRequest = lastCreatedAt == null || lastId == null;
+		Slice<RunningRecordForRecapResponseDto> responseDtos = runningRecordService
+			.getRecordsAfterCursor(
+				endDate,
+				firstRequest ? startDate : lastCreatedAt,
+				firstRequest ? new UUID(0L, 0L) : lastId,
+				size)
 			.map(RunningRecordForRecapResponseDto::from);
 
 		return createOkResponseEntity(responseDtos, RunningRecordServiceCode.RUNNING_RECORD_GET_ALL_SUCCESS);

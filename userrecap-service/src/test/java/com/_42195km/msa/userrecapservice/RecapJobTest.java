@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -134,16 +135,20 @@ class RecapJobTest {
 	 * 여러 페이지를 이어 읽는지도 확인하도록 한 페이지에 1건씩만 담는다.
 	 */
 	private void givenRunningRecords(GetRunningRecordAppResponseDto... records) {
-		when(runningRecordClient.findRunningRecords(any(), any(), anyInt(), anyInt())).thenAnswer(invocation -> {
+		when(runningRecordClient.findRunningRecords(any(), any(), any(), any(), anyInt())).thenAnswer(invocation -> {
 			LocalDateTime start = invocation.getArgument(0);
 			LocalDateTime end = invocation.getArgument(1);
-			int page = invocation.getArgument(2);
-			List<GetRunningRecordAppResponseDto> inPeriod = Arrays.stream(records)
+			LocalDateTime lastCreatedAt = invocation.getArgument(2);
+			UUID lastId = invocation.getArgument(3);
+			List<GetRunningRecordAppResponseDto> remaining = Arrays.stream(records)
 				.filter(r -> !r.createdAt().isBefore(start) && r.createdAt().isBefore(end))
+				.sorted(Comparator.comparing(GetRunningRecordAppResponseDto::createdAt)
+					.thenComparing(GetRunningRecordAppResponseDto::id))
+				.filter(r -> lastCreatedAt == null
+					|| r.createdAt().isAfter(lastCreatedAt)
+					|| (r.createdAt().isEqual(lastCreatedAt) && r.id().compareTo(lastId) > 0))
 				.toList();
-			return new RunningRecordPage(
-				inPeriod.stream().skip(page).limit(1).toList(),
-				page >= inPeriod.size() - 1);
+			return new RunningRecordPage(remaining.stream().limit(1).toList(), remaining.size() <= 1);
 		});
 	}
 

@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.Collections;
 import java.util.Iterator;
+import java.util.List;
+import java.util.UUID;
 
 import org.springframework.batch.item.ItemReader;
 
@@ -13,7 +15,11 @@ import com._42195km.msa.userrecapservice.application.service.client.RunningRecor
 
 import lombok.extern.slf4j.Slf4j;
 
-/** 러닝 기록 API를 한 페이지씩 읽는다. 현재 페이지를 다 읽으면 다음 페이지를 요청한다. */
+/**
+ * 러닝 기록 API를 나눠 읽는다. 받은 것을 다 읽으면 "마지막으로 받은 기록 다음부터" 다시 요청한다.
+ * 페이지 번호를 쓰지 않으므로, 읽는 도중에 기록이 삭제되거나 추가돼도 누락·중복이 생기지 않는다.
+ * 커서를 ExecutionContext에 저장하지 않는다: 집계가 메모리에 있어서 재시작하면 처음부터 읽어야 한다.
+ */
 @Slf4j
 public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppResponseDto> {
 	private final RunningRecordClient runningRecordClient;
@@ -23,7 +29,8 @@ public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppRes
 	private final int pageSize;
 
 	private Iterator<GetRunningRecordAppResponseDto> records = Collections.emptyIterator();
-	private int nextPage = 0;
+	/** 커서: 지금까지 받은 마지막 기록. 첫 요청 전에는 null */
+	private GetRunningRecordAppResponseDto lastReceived;
 	private boolean reachedLastPage = false;
 
 	public RunningRecordApiReader(String targetMonth, RunningRecordClient runningRecordClient, int pageSize) {
@@ -38,10 +45,21 @@ public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppRes
 	@Override
 	public GetRunningRecordAppResponseDto read() {
 		if (!records.hasNext() && !reachedLastPage) {
-			RunningRecordPage page = runningRecordClient.findRunningRecords(startDate, endDate, nextPage++, pageSize);
-			records = page.content().iterator();
+			RunningRecordPage page = requestNextPage();
+			List<GetRunningRecordAppResponseDto> content = page.content();
+			// 응답을 받은 뒤에만 커서를 옮긴다. 요청이 실패하면 같은 위치에서 다시 요청할 수 있다
+			if (!content.isEmpty()) {
+				lastReceived = content.get(content.size() - 1);
+			}
+			records = content.iterator();
 			reachedLastPage = page.last();
 		}
 		return records.hasNext() ? records.next() : null;
+	}
+
+	private RunningRecordPage requestNextPage() {
+		LocalDateTime lastCreatedAt = lastReceived == null ? null : lastReceived.createdAt();
+		UUID lastId = lastReceived == null ? null : lastReceived.id();
+		return runningRecordClient.findRunningRecords(startDate, endDate, lastCreatedAt, lastId, pageSize);
 	}
 }

@@ -5,7 +5,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,9 +64,10 @@ public class RunningRecordServiceImpl extends BaseService implements RunningReco
 	}
 
 	@Override
-	public Page<RunningRecord> getRecordsByPeriod(LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
+	public Slice<RunningRecord> getRecordsAfterCursor(LocalDateTime endDate, LocalDateTime lastCreatedAt, UUID lastId,
+		int size) {
 		return execute(() ->
-			runningRecordRepository.findByPeriod(startDate, endDate, pageable)
+			runningRecordRepository.findAfterCursor(endDate, lastCreatedAt, lastId, PageRequest.ofSize(size))
 			, RunningRecordServiceCode.RUNNING_RECORD_GET_ALL_FAIL);
 	}
 

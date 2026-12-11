@@ -136,13 +136,18 @@ class RecapJobConsistencyTest {
 
 	/** 러닝 기록 API 대역. 한 번에 1건씩 주고, 요청마다 beforeCall(몇 번째 요청인지)을 먼저 실행한다 */
 	private void givenApi(IntConsumer beforeCall) {
-		when(runningRecordClient.findRunningRecords(any(), any(), anyInt(), anyInt())).thenAnswer(invocation -> {
+		when(runningRecordClient.findRunningRecords(any(), any(), any(), any(), anyInt())).thenAnswer(invocation -> {
 			beforeCall.accept(++apiCalls);
-			int page = invocation.getArgument(2);
-			List<GetRunningRecordAppResponseDto> sorted = table.stream()
-				.sorted(Comparator.comparing(GetRunningRecordAppResponseDto::createdAt))
+			LocalDateTime lastCreatedAt = invocation.getArgument(2);
+			UUID lastId = invocation.getArgument(3);
+			List<GetRunningRecordAppResponseDto> remaining = table.stream()
+				.sorted(Comparator.comparing(GetRunningRecordAppResponseDto::createdAt)
+					.thenComparing(GetRunningRecordAppResponseDto::id))
+				.filter(r -> lastCreatedAt == null
+					|| r.createdAt().isAfter(lastCreatedAt)
+					|| (r.createdAt().isEqual(lastCreatedAt) && r.id().compareTo(lastId) > 0))
 				.toList();
-			return new RunningRecordPage(sorted.stream().skip(page).limit(1).toList(), page >= sorted.size() - 1);
+			return new RunningRecordPage(remaining.stream().limit(1).toList(), remaining.size() <= 1);
 		});
 	}
 
