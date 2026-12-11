@@ -1,0 +1,6 @@
+# state 에는 DB 비밀번호와 JWT 키가 평문으로 들어간다.
+.terraform/
+*.tfstate
+*.tfstate.*
+# 진짜 키를 넣는 파일
+*.tfvars
