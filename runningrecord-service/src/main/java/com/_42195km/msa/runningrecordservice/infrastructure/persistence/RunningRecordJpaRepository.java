@@ -37,6 +37,16 @@ public interface RunningRecordJpaRepository extends RunningRecordRepository, Jpa
 		Pageable pageable);
 
 	@Override
+	@Query("SELECT r FROM RunningRecord r "
+		+ "WHERE r.isDeleted = false "
+		+ "AND r.createdAt >= :startDate AND r.createdAt < :endDate"
+	)
+	Page<RunningRecord> findByPeriod(
+		@Param("startDate") LocalDateTime startDate,
+		@Param("endDate") LocalDateTime endDate,
+		Pageable pageable);
+
+	@Override
 	@Query(value = """
       SELECT
         COALESCE(SUM(distance),0)	AS totalDistance,

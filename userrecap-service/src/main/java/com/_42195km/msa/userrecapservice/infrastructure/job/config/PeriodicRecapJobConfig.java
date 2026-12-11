@@ -84,7 +84,7 @@ public class PeriodicRecapJobConfig {
 	public RunningRecordApiReader runningRecordItemReader(
 		@Value("#{jobParameters['targetMonth']}") String targetMonth,
 		RunningRecordClient client) {
-		return new RunningRecordApiReader(targetMonth, client);
+		return new RunningRecordApiReader(targetMonth, client, CHUNK_SIZE);
 	}
 
 	@Bean

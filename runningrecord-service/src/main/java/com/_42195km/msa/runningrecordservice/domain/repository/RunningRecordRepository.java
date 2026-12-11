@@ -16,6 +16,7 @@ public interface RunningRecordRepository {
 	Optional<RunningRecord> findById(UUID runningRecordId);
 	Page<RunningRecord> findAll(Pageable pageable);
 	Page<RunningRecord> searchByUserId(UUID userId, LocalDateTime createdAt, Pageable pageable);
+	Page<RunningRecord> findByPeriod(LocalDateTime startDate, LocalDateTime endDate, Pageable pageable);
 	List<RunningRecord> findByUserId(UUID userId);
 	RunningRecordStats findUserStatsByUserId(UUID userId);
 }

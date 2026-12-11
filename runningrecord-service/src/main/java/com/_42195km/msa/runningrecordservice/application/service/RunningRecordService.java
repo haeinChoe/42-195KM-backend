@@ -22,6 +22,9 @@ public interface RunningRecordService {
 	// 검색 by UserId
 	Page<RunningRecord> searchRecords(UUID userId, LocalDateTime createdAt, Pageable pageable);
 
+	// 기간별 전체 기록 조회 (startDate 이상, endDate 미만)
+	Page<RunningRecord> getRecordsByPeriod(LocalDateTime startDate, LocalDateTime endDate, Pageable pageable);
+
 	// 러닝 기록 삭제
 	RunningRecord deleteRecord(UUID runningRecordId);
 }

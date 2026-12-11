@@ -2,11 +2,13 @@ package com._42195km.msa.userrecapservice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +25,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com._42195km.msa.userrecapservice.application.dto.client.GetRunningRecordAppResponseDto;
+import com._42195km.msa.userrecapservice.application.dto.client.RunningRecordPage;
 import com._42195km.msa.userrecapservice.application.service.client.RunningRecordClient;
 
 /**
@@ -126,14 +129,21 @@ class RecapJobTest {
 		assertThat(rowCount()).isZero();
 	}
 
-	/** 러닝 기록 API 대역: 요청받은 기간의 기록만 돌려준다 */
+	/**
+	 * 러닝 기록 API 대역: 요청받은 기간의 기록만 돌려준다.
+	 * 여러 페이지를 이어 읽는지도 확인하도록 한 페이지에 1건씩만 담는다.
+	 */
 	private void givenRunningRecords(GetRunningRecordAppResponseDto... records) {
-		when(runningRecordClient.findAllRunningRecords(any(), any())).thenAnswer(invocation -> {
+		when(runningRecordClient.findRunningRecords(any(), any(), anyInt(), anyInt())).thenAnswer(invocation -> {
 			LocalDateTime start = invocation.getArgument(0);
 			LocalDateTime end = invocation.getArgument(1);
-			return Arrays.stream(records)
-				.filter(r -> !r.createdAt().isBefore(start) && !r.createdAt().isAfter(end))
+			int page = invocation.getArgument(2);
+			List<GetRunningRecordAppResponseDto> inPeriod = Arrays.stream(records)
+				.filter(r -> !r.createdAt().isBefore(start) && r.createdAt().isBefore(end))
 				.toList();
+			return new RunningRecordPage(
+				inPeriod.stream().skip(page).limit(1).toList(),
+				page >= inPeriod.size() - 1);
 		});
 	}
 

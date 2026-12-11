@@ -61,6 +61,13 @@ public class RunningRecordServiceImpl extends BaseService implements RunningReco
 			, RunningRecordServiceCode.RUNNING_RECORD_SEARCH_FAIL);
 	}
 
+	@Override
+	public Page<RunningRecord> getRecordsByPeriod(LocalDateTime startDate, LocalDateTime endDate, Pageable pageable) {
+		return execute(() ->
+			runningRecordRepository.findByPeriod(startDate, endDate, pageable)
+			, RunningRecordServiceCode.RUNNING_RECORD_GET_ALL_FAIL);
+	}
+
 	@Transactional
 	@Override
 	public RunningRecord deleteRecord(UUID runningRecordId) {

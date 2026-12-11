@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,6 +28,7 @@ import com._42195km.msa.runningrecordservice.presentation.dto.request.CreateRunn
 import com._42195km.msa.runningrecordservice.presentation.dto.response.CreateRunningRecordResponseDto;
 import com._42195km.msa.runningrecordservice.presentation.dto.response.DeleteRunningRecordResponseDto;
 import com._42195km.msa.runningrecordservice.presentation.dto.response.GetRunningRecordResponseDto;
+import com._42195km.msa.runningrecordservice.presentation.dto.response.RunningRecordForRecapResponseDto;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -86,6 +88,27 @@ public class RunningRecordController extends BaseController {
 			.map(GetRunningRecordResponseDto::new);
 
 		return createOkResponseEntity(responseDtos, RunningRecordServiceCode.RUNNING_RECORD_SEARCH_SUCCESS);
+	}
+
+	// 기간별 전체 러닝 기록 (GET api/v1/app/running-records) - 월간 리캡 배치용
+	// startDate 이상, endDate 미만. 모든 사용자의 기록이므로 MASTER만 호출할 수 있다.
+	@GetMapping("/app/running-records")
+	@CheckPermission(roles = {"MASTER"})
+	public ResponseEntity<?> getRunningRecordsByPeriod(
+		@RequestParam(name = "startDate")
+		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+		@RequestParam(name = "endDate")
+		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
+		@RequestParam(name = "page", defaultValue = "0") int page,
+		@RequestParam(name = "size", defaultValue = "500") int size
+	) {
+		// 페이지를 넘기는 동안 순서가 바뀌지 않도록 정렬 기준을 고정한다
+		PageRequest pageRequest = PageRequest.of(page, size, Sort.by("createdAt", "id"));
+		Page<RunningRecordForRecapResponseDto> responseDtos = runningRecordService
+			.getRecordsByPeriod(startDate, endDate, pageRequest)
+			.map(RunningRecordForRecapResponseDto::from);
+
+		return createOkResponseEntity(responseDtos, RunningRecordServiceCode.RUNNING_RECORD_GET_ALL_SUCCESS);
 	}
 
 	// 러닝 기록 삭제 (DELETE api/v1/app/running-records/{runningRecordId})
