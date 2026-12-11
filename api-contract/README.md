@@ -1,0 +1,76 @@
+# API 계약 (api-contract)
+
+데모 프론트엔드가 호출하는 API의 **손으로 관리하는 계약**이다. 파일은 `openapi.yaml` 하나이고 OpenAPI 3.0.3이다.
+**프론트엔드의 단일 기준(source of truth)**이다. 클라이언트 타입과 목(mock)은 이 파일에서 생성한다.
+
+## 왜 있나
+
+- 팀의 Notion 명세는 엔드포인트(메서드, URL, 권한)만 있고 요청/응답 필드가 비어 있다.
+- springdoc(`/v3/api-docs`)은 어떤 필드도 `required`로 표시하지 않아서, 그대로 타입을 만들면 모든 필드가 optional이 된다.
+- 이 계약은 필드마다 `required`/`nullable`을 코드(엔티티 `nullable=false`, DTO 생성 방식)와 실제 응답으로 확인해 적었다.
+  백엔드 코드를 바꾸지 않고, **백엔드가 실제로 하는 일**을 적는다 (이상한 동작도 `info.description`의 "Backend quirks"에 적어 둔다).
+
+범위는 회원가입, 로그인, 러닝 기록(생성/단건/목록/검색), 리캡이다. 경로는 게이트웨이 기준이다.
+리캡은 아직 컨트롤러가 없어서 `x-implemented: false`로 표시했고, 검증 스크립트는 이 operation들을 건너뛴다.
+구현을 시작하면 그 operation에서 `x-implemented: false`를 지우고, `check/check.py` 시나리오에 호출을 추가한다.
+
+## 검증: 계약이 거짓말하지 않는지
+
+`check/check.py`가 실행 중인 스택에 시나리오(정상 + 오류 케이스)를 보내고, 모든 응답의 상태 코드, 헤더, 본문을
+[openapi-core](https://openapi-core.readthedocs.io/)로 계약과 대조한다. 계약에 없는 상태 코드, 없는 필드(모든 객체가
+`additionalProperties: false`), 빠진 필수 필드, 틀린 타입은 모두 실패한다. 구현된 operation인데 시나리오에 없으면 그것도 실패한다.
+
+```bash
+cd api-contract/check
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+
+# 게이트웨이를 거치는 경우 (기본 http://localhost:8080). 토큰 없음 -> 401 케이스까지 돈다
+GATEWAY_URL=http://localhost:8080 python check.py
+
+# 게이트웨이 없이 서비스 포트로 직접 (401 케이스는 건너뜀)
+USER_URL=http://localhost:19003 AUTH_URL=http://localhost:19027 RUNNING_RECORD_URL=http://localhost:19021 python check.py
+```
+
+종료 코드 0이면 통과, 1이면 어긋난 응답이 있다는 뜻이다. 스택에는 user, auth, runningrecord 서비스와 (선택) 게이트웨이,
+그리고 이들이 쓰는 PostgreSQL, Redis, Kafka가 필요하다. 가입 때마다 새 username을 쓰므로 같은 DB에 여러 번 돌려도 된다.
+백엔드를 고치면서 응답이 바뀌면 이 검증이 실패하므로, 그때 계약을 같이 고친다 (PR에서 한 번에).
+
+## 클라이언트 생성 (Orval)
+
+```bash
+npm i -D orval @faker-js/faker msw typescript
+```
+
+`orval.config.cjs`:
+
+```js
+module.exports = {
+  demo: {
+    input: '../api-contract/openapi.yaml', // 프론트엔드 폴더 기준 경로로 맞춘다
+    output: {
+      target: './src/api/generated/api.ts',
+      schemas: './src/api/generated/model',
+      client: 'fetch',
+      mock: true, // msw 핸들러와 faker 목 데이터
+      mode: 'single',
+      clean: true,
+    },
+  },
+};
+```
+
+```bash
+npx orval --config orval.config.cjs
+```
+
+- 필수 필드는 `?` 없이, 선택 필드만 `?`로 생성된다 (예: 검색의 `createdAt?`).
+- 이 계약에는 `null`이 오는 필드가 없어서 `nullable`이 없다. 나중에 생기면 `nullable: true`로 적고 `T | null`로 생성된다.
+- 응답 타입은 상태 코드별 유니온이다 (`createRunningRecordResponse200 | ...400 | ...401 | ...500`).
+  401은 본문이 비어 있고, 400/500은 두 가지 오류 모양(`ApiErrorResponse` 또는 `SpringErrorResponse`) 중 하나다.
+- 생성 폴더는 커밋하지 않고 빌드 단계에서 만들거나, 커밋한다면 계약과 같은 PR에서 갱신한다.
+
+## 알아 둘 것
+
+- `Authorization` 응답 헤더와 `data.accessToken`은 같은 문자열이고 `Bearer `가 이미 붙어 있다. 그대로 요청 헤더에 넣는다.
+- 오류 응답이 세 종류다 (공통 envelope, Spring 기본 오류, 게이트웨이의 빈 본문 401). 자세한 것은 `openapi.yaml`의 `info.description`.
