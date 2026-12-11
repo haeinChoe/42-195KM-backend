@@ -2,15 +2,9 @@ package com._42195km.msa.userrecapservice.infrastructure.job.batch;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.TemporalAdjusters;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Iterator;
 
 import org.springframework.batch.item.ItemReader;
-import org.springframework.batch.item.NonTransientResourceException;
-import org.springframework.batch.item.ParseException;
-import org.springframework.batch.item.UnexpectedInputException;
 
 import com._42195km.msa.userrecapservice.application.dto.client.GetRunningRecordAppResponseDto;
 import com._42195km.msa.userrecapservice.application.service.client.RunningRecordClient;
@@ -20,40 +14,25 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppResponseDto> {
 	private final RunningRecordClient runningRecordClient;
-	private final List<GetRunningRecordAppResponseDto> runningRecordList = new ArrayList<>();
-	private int nextIndex = 0;
+	/** 조회 범위: startDate 이상, endDate(다음 달 1일 0시) 미만 */
+	private final LocalDateTime startDate;
+	private final LocalDateTime endDate;
 
-	private LocalDateTime startDate;
-	private LocalDateTime endDate;
+	private Iterator<GetRunningRecordAppResponseDto> records;
 
 	public RunningRecordApiReader(String targetMonth, RunningRecordClient runningRecordClient) {
-		setDateCondition(targetMonth);
-		this.runningRecordClient = runningRecordClient;
-	}
-
-	public void setDateCondition(String targetMonth) {
-		YearMonth yearMonth = YearMonth.parse(targetMonth, DateTimeFormatter.ofPattern("yyyy-MM"));
+		YearMonth yearMonth = YearMonth.parse(targetMonth);
 		this.startDate = yearMonth.atDay(1).atStartOfDay();
-		this.endDate = this.startDate.with(TemporalAdjusters.lastDayOfMonth());
-		log.info("paramNme = targetMonth paramValue = {}", targetMonth);
+		this.endDate = yearMonth.plusMonths(1).atDay(1).atStartOfDay();
+		this.runningRecordClient = runningRecordClient;
+		log.info("러닝 기록 조회 범위: {} 이상 {} 미만", startDate, endDate);
 	}
 
 	@Override
-	public GetRunningRecordAppResponseDto read() throws
-		UnexpectedInputException,
-		ParseException,
-		NonTransientResourceException {
-		if (runningRecordList.isEmpty()) {
-			runningRecordList.addAll(
-				runningRecordClient.findAllRunningRecords(startDate, endDate)
-			);
+	public GetRunningRecordAppResponseDto read() {
+		if (records == null) {
+			records = runningRecordClient.findAllRunningRecords(startDate, endDate).iterator();
 		}
-
-		if (nextIndex < runningRecordList.size()) {
-			log.info("read index: {}", nextIndex);
-			return runningRecordList.get(nextIndex++);
-		}
-
-		return null;
+		return records.hasNext() ? records.next() : null;
 	}
 }

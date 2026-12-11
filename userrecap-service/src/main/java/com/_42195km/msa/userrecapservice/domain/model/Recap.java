@@ -12,11 +12,13 @@ import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "p_recap")
+@Table(name = "p_recap", uniqueConstraints =
+	@UniqueConstraint(columnNames = {"user_id", "target_month", "name"}))
 @NoArgsConstructor(access = lombok.AccessLevel.PROTECTED)
 @Getter
 public class Recap extends BaseEntity {
@@ -27,16 +29,21 @@ public class Recap extends BaseEntity {
 	@Column(name = "user_id", nullable = false)
 	private UUID userId;
 
+	/** 리포트 대상 월 (yyyy-MM) */
+	@Column(name = "target_month", nullable = false, length = 7)
+	private String targetMonth;
+
 	@Embedded
 	private SummaryDetail recapDetail;
 
-	private Recap(UUID userId, SummaryDetail recapDetail) {
+	private Recap(UUID userId, String targetMonth, SummaryDetail recapDetail) {
 		this.userId = userId;
+		this.targetMonth = targetMonth;
 		this.recapDetail = recapDetail;
 	}
 
-	public static Recap of(UUID userId, SummaryDetail recapDetail) {
-		return new Recap(userId, recapDetail);
+	public static Recap of(UUID userId, String targetMonth, SummaryDetail recapDetail) {
+		return new Recap(userId, targetMonth, recapDetail);
 	}
 
 	@Override

@@ -3,16 +3,14 @@ package com._42195km.msa.userrecapservice.application.service;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com._42195km.msa.userrecapservice.application.dto.client.GetRunningRecordAppResponseDto;
-import com._42195km.msa.userrecapservice.domain.model.DataFormat;
-import com._42195km.msa.userrecapservice.domain.model.DataFormatRow;
 import com._42195km.msa.userrecapservice.domain.model.Recap;
 import com._42195km.msa.userrecapservice.domain.model.SummaryDetail;
+import com._42195km.msa.userrecapservice.domain.model.UserRunningStats;
 import com._42195km.msa.userrecapservice.domain.model.strategy.SummaryType;
 import com._42195km.msa.userrecapservice.domain.repository.UserRecapRepository;
 
@@ -22,46 +20,30 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class UserRecapServiceImpl implements UserRecapService {
 
-	private static final Map<SummaryType, Function<GetRunningRecordAppResponseDto, Double>> SUMMARY_FILED_MAP = Map.of(
-		SummaryType.MONTHLY_CUMULATIVE_DISTANCE, GetRunningRecordAppResponseDto::distance,
-		SummaryType.MONTHLY_AVERAGE_PACE, GetRunningRecordAppResponseDto::pace
-	);
-
 	private final UserRecapRepository userRecapRepository;
 
 	@Override
 	@Transactional
-	public void createUserRecap(SummaryType summaryType, List<GetRunningRecordAppResponseDto> data) {
+	public void createUserRecap(SummaryType summaryType, String targetMonth,
+		Map<UUID, UserRunningStats> statsByUser) {
 
-		List<DataFormatRow<Double>> rows = data.stream()
-			.map(dto -> new DataFormatRow<>(dto.userId(), SUMMARY_FILED_MAP.get(summaryType).apply(dto), summaryType))
+		Map<UUID, Double> valueByUser = statsByUser.entrySet().stream()
+			.collect(Collectors.toMap(Map.Entry::getKey, e -> summaryType.valueOf(e.getValue())));
+
+		double average = valueByUser.values().stream()
+			.mapToDouble(Double::doubleValue)
+			.average()
+			.orElse(0);
+
+		Map<Double, Double> percentiles = summaryType.percentiles(valueByUser.values());
+
+		List<Recap> recaps = valueByUser.entrySet().stream()
+			.map(e -> Recap.of(e.getKey(), targetMonth,
+				SummaryDetail.of(summaryType, e.getValue(), average, percentiles.get(e.getValue()))))
 			.toList();
 
-		DataFormat<Double> df = DataFormat.of(rows);
-
-		Double statistics = summaryType.summary(df);
-
-		Map<UUID, Double> dfGroupByUser = df.getAggregatedValuesByUser(
-			DataFormatRow::value,
-			summaryType.getMetricCollector()
-		);
-
-		List<Double> distribution = dfGroupByUser.values().stream()
-			.toList();
-
-		for (Map.Entry<UUID, Double> entry : dfGroupByUser.entrySet()) {
-			Double userPercentile = summaryType.calculatePercentile(distribution, entry.getValue());
-
-			Recap recap = Recap.of(
-				entry.getKey(),
-				SummaryDetail.of(
-					summaryType,
-					statistics,
-					userPercentile
-				)
-			);
-
-			userRecapRepository.save(recap);
-		}
+		// 같은 달을 다시 계산하면 이전 결과를 교체한다. 삭제와 저장이 한 트랜잭션이라 중간 상태가 보이지 않는다.
+		userRecapRepository.deleteByMonthAndName(targetMonth, summaryType.getName());
+		userRecapRepository.saveAll(recaps);
 	}
 }

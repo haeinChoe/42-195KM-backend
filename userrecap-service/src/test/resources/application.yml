@@ -10,11 +10,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
-  sql:
-    init:
-      mode: always
-      # DefaultBatchConfiguration 상속 시 Boot가 배치 테이블을 만들어 주지 않으므로 직접 생성
-      schema-locations: classpath:org/springframework/batch/core/schema-h2.sql
   batch:
     job:
       enabled: false

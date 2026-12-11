@@ -12,8 +12,11 @@ spring:
     show-sql: true
   batch:
     job:
-      enabled: true
-      name: recapJob
+      # 앱 시작 시에는 실행하지 않는다. 스케줄러가 targetMonth를 넣어 실행한다
+      enabled: false
+    jdbc:
+      # Spring Batch 메타데이터 테이블 생성
+      initialize-schema: always
 
 server:
   port:
