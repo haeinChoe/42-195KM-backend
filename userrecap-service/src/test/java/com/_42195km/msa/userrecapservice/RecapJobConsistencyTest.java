@@ -23,6 +23,7 @@ import org.springframework.batch.test.JobLauncherTestUtils;
 import org.springframework.batch.test.context.SpringBatchTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -37,6 +38,7 @@ import feign.Response;
 
 /** 배치가 도는 동안 데이터가 바뀌거나 무언가 실패해도 결과가 맞는지 확인한다. */
 @SpringBootTest
+@Import(PostgresContainerConfig.class)
 @SpringBatchTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class RecapJobConsistencyTest {

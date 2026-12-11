@@ -13,6 +13,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -22,6 +23,7 @@ import com.sun.net.httpserver.HttpServer;
 
 /** 러닝 기록 서비스 대신 작은 HTTP 서버를 띄워, 보내는 요청과 응답 해석이 API 규격에 맞는지 확인한다. */
 @SpringBootTest
+@Import(PostgresContainerConfig.class)
 class RunningRecordClientTest {
 
 	private static final String RESPONSE = """

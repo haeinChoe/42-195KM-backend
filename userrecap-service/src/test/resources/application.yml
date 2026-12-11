@@ -1,18 +1,16 @@
 spring:
   application:
     name: userrecap-service
-  datasource:
-    # 테스트 컨텍스트마다 새 인메모리 DB
-    url: jdbc:h2:mem:recap-${random.uuid};MODE=PostgreSQL;DB_CLOSE_DELAY=-1
-    driver-class-name: org.h2.Driver
-    username: sa
-    password:
+  # datasource는 PostgresContainerConfig의 컨테이너가 제공한다
   jpa:
     hibernate:
       ddl-auto: create-drop
   batch:
     job:
       enabled: false
+    jdbc:
+      # Spring Batch 메타데이터 테이블 생성 (운영 설정과 동일)
+      initialize-schema: always
 
 eureka:
   client:
