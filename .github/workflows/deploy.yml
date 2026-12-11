@@ -11,6 +11,9 @@ on:
         required: true
         type: string
 
+permissions:
+  contents: read
+
 env:
   AWS_REGION: ap-northeast-2
   ECS_CLUSTER: ecs-cluster-42195km
@@ -24,11 +27,11 @@ jobs:
       changed_service_matrix: ${{ steps.services.outputs.matrix }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Filters changed sevices
         id: filter
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@v4
         with:
           base: 'release'
           filters: |
@@ -98,25 +101,41 @@ jobs:
     runs-on: ubuntu-latest
     # 수동 실행에서는 changes가 건너뛰어지므로, !cancelled()가 없으면 이 잡도 건너뛴다
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.result == 'success' && needs.changes.outputs.changed_service_matrix != '{"service":[]}') }}
+    permissions:
+      contents: read
+      id-token: write # AWS 에 OIDC 로 로그인할 때 필요하다
     strategy:
+      # 서비스 하나가 실패해도 다른 서비스의 배포는 중단하지 않는다
+      fail-fast: false
       matrix:
         service: ${{github.event_name == 'push' && fromJson(needs.changes.outputs.changed_service_matrix).service ||
           github.event_name == 'workflow_dispatch' && fromJson(format('{{"service":["{0}"]}}', github.event.inputs.service_to_deploy_manually)).service}}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           aws-region: ${{ env.AWS_REGION }}
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
 
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
+
+      # 챗봇은 Google 키 파일이 이미지 안에 있어야 한다. 저장소에 없으므로 Secret 으로 만든다.
+      - name: Write Google key for chatbot
+        if: matrix.service == 'chatbot-service'
+        env:
+          GOOGLE_KEY_JSON: ${{ secrets.GOOGLE_KEY_JSON }}
+        run: |
+          if [ -z "$GOOGLE_KEY_JSON" ]; then
+            echo "::error::GOOGLE_KEY_JSON secret 이 없습니다"
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_KEY_JSON" > chatbot-service/src/main/resources/google-account.json
 
       - name: Build, tag, and push image to Amazon ECR
         id: build-image

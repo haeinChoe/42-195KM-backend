@@ -41,3 +41,6 @@ out/
 crew-service/src/main/resources/properties/env.properties
 competition-service/src/main/resources/properties/env.properties
 logs/competition-service.log
+
+# Google 서비스 계정 키 (배포할 때 만들어진다)
+chatbot-service/src/main/resources/google-account.json
