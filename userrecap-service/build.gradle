@@ -44,6 +44,8 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:postgresql'
     testImplementation 'org.springframework.batch:spring-batch-test'
+    // 오류 응답 테스트(ErrorEnvelopeTest)가 컨트롤러 파라미터 제약 조건(@Min 등)을 쓴다
+    testImplementation 'org.springframework.boot:spring-boot-starter-validation'
 
     implementation project(":common")
 }

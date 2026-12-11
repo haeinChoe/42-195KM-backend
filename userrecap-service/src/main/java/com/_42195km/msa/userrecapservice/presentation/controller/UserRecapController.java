@@ -32,9 +32,8 @@ public class UserRecapController extends BaseController {
 	@GetMapping("/{userId}")
 	public ResponseEntity<ApiResponse<UserRecapResponseDto>> getUserRecap(
 		@PathVariable(name = "userId") UUID userId,
-		// required를 풀어 두는 이유: 누락도 형식 오류와 같은 400 envelope(RECAP_INVALID_TARGET_MONTH)으로 답하기 위해서다.
-		// 필수로 두면 Spring 기본 오류 본문으로 답해 계약(ApiErrorResponse)과 달라진다.
-		@RequestParam(name = "targetMonth", required = false) String targetMonth,
+		// 필수 파라미터다. 누락은 GlobalExceptionHandler가 400 COM_014 envelope으로, 형식 오류는 서비스가 400 RECAP_INVALID_TARGET_MONTH로 답한다.
+		@RequestParam(name = "targetMonth") String targetMonth,
 		@UserInfo UserInfoDto requester
 	) {
 		List<Recap> recaps = userRecapService.getUserRecap(requester.userId(), requester.role(), userId, targetMonth);
