@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com._42195km.msa.common.aop.CheckPermission;
+import com._42195km.msa.common.api.ApiResponse;
 
 import com._42195km.msa.common.controller.BaseController;
 import com._42195km.msa.runningrecordservice.application.dto.request.CreateRunningRecordCommandDto;
@@ -39,7 +40,7 @@ public class RunningRecordController extends BaseController {
 
 	// 러닝 기록 생성 (POST api/v1/running-records)
 	@PostMapping("/running-records")
-	public ResponseEntity<?> createRunningRecord(@RequestBody CreateRunningRecordRequestDto dto) {
+	public ResponseEntity<ApiResponse<CreateRunningRecordResponseDto>> createRunningRecord(@RequestBody CreateRunningRecordRequestDto dto) {
 		CreateRunningRecordCommandDto createRunningRecordCommandDto = dto.toCommandDto();
 		RunningRecord runningRecord = runningRecordService.createRunningRecord(createRunningRecordCommandDto);
 		CreateRunningRecordResponseDto responseDto = new CreateRunningRecordResponseDto(runningRecord);
@@ -49,7 +50,7 @@ public class RunningRecordController extends BaseController {
 
 	// 러닝 기록 조회 (GET api/v1/running-records/{runningRecordId})
 	@GetMapping("/running-records/{runningRecordId}")
-	public ResponseEntity<?> getRunningRecord(@PathVariable UUID runningRecordId) {
+	public ResponseEntity<ApiResponse<GetRunningRecordResponseDto>> getRunningRecord(@PathVariable UUID runningRecordId) {
 		RunningRecord runningRecord = runningRecordService.getRecordById(runningRecordId);
 		GetRunningRecordResponseDto responseDto = new GetRunningRecordResponseDto(runningRecord);
 
@@ -58,7 +59,7 @@ public class RunningRecordController extends BaseController {
 
 	// 러닝 기록 목록 (GET api/v1/running-records)
 	@GetMapping("/running-records")
-	public ResponseEntity<?> getAllRunningRecords(
+	public ResponseEntity<ApiResponse<Page<GetRunningRecordResponseDto>>> getAllRunningRecords(
 		@RequestParam(defaultValue = "0", required = false) int page,
 		@RequestParam(defaultValue = "10", required = false) int size)
 	{
@@ -71,7 +72,7 @@ public class RunningRecordController extends BaseController {
 
 	// 러닝 기록 검색 (GET api/v1/running-records/search)
 	@GetMapping("/running-records/search")
-	public ResponseEntity<?> searchRecords(
+	public ResponseEntity<ApiResponse<Page<GetRunningRecordResponseDto>>> searchRecords(
 		@RequestParam(name = "userId", required = true) UUID userId,
 		@RequestParam(name = "createdAt", required = false)
 		@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime createdAt,

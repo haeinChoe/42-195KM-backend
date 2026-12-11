@@ -34,6 +34,8 @@ import com._42195km.msa.user.application.service.UserService;
 import com._42195km.msa.user.application.success.UserSuccessCode;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +50,12 @@ public class UserController {
 
 	@PostMapping("/v1/users")
 	@Operation(summary = "유저 회원가입", description = "유저 회원가입은 아무나 가능")
+	// 실제 응답이 201이라 문서에도 201로 적는다. common의 ApiResponse와 이름이 같아 swagger 쪽은 전체 이름으로 쓴다
+	@io.swagger.v3.oas.annotations.responses.ApiResponse(
+		responseCode = "201",
+		description = "회원가입 성공",
+		headers = @Header(name = "Location", description = "/api/v1/users", schema = @Schema(type = "string"))
+	)
 	public ResponseEntity<ApiResponse<CreateUserResponseDto>> createUser(
 		@RequestBody @Valid CreateUserRequestDto createUserRequestDto
 	) {

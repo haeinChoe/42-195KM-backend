@@ -25,3 +25,8 @@ service:
     access-expiration: ${JWT_ACCESS_EXPIRATION}
     refresh-expiration: ${JWT_REFRESH_EXPIRATION}
     secret-key: ${JWT_SECRET_KEY}
+
+# Swagger 문서의 응답 타입을 */* 대신 application/json으로 적는다 (문서만 바뀌고 실제 응답은 그대로).
+# */*로 두면 Orval fetch 클라이언트가 응답을 JSON으로 파싱하지 않고 문자열 그대로 돌려준다.
+springdoc:
+  default-produces-media-type: application/json

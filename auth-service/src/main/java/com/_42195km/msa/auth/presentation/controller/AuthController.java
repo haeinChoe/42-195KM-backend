@@ -20,6 +20,9 @@ import com._42195km.msa.auth.presentation.dto.request.TokenRequestDto;
 import com._42195km.msa.auth.presentation.dto.response.ValidateTokenResponse;
 import com._42195km.msa.common.api.ApiResponse;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +37,18 @@ public class AuthController {
 	private final AuthServiceImpl authServiceimpl;
 
 	@PostMapping("/v1/auth/login")
+	@Operation(summary = "로그인", description = "토큰은 응답 본문과 응답 헤더(Authorization, Refresh-Token)로 함께 내려간다.")
+	// 이 파일은 common의 ApiResponse를 쓰고 있어 swagger의 ApiResponse는 전체 이름으로 쓴다
+	@io.swagger.v3.oas.annotations.responses.ApiResponse(
+		responseCode = "200",
+		description = "로그인 성공",
+		headers = {
+			@Header(name = "Authorization", description = "액세스 토큰. 'Bearer ' 접두사가 붙어 있고, 이후 요청의 Authorization 헤더에 그대로 넣는다.",
+				schema = @Schema(type = "string")),
+			@Header(name = "Refresh-Token", description = "리프레시 토큰 (접두사 없음)",
+				schema = @Schema(type = "string"))
+		}
+	)
 	public ResponseEntity<ApiResponse<UserLogInResponseDto>> logIn(
 		@RequestBody @Valid UserLogInRequestDto userLogInRequestDto,
 		HttpServletResponse response
