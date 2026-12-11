@@ -1,0 +1,173 @@
+package com._42195km.msa.userrecapservice;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.UUID;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.JobExecution;
+import org.springframework.batch.core.JobParametersBuilder;
+import org.springframework.batch.test.JobLauncherTestUtils;
+import org.springframework.batch.test.context.SpringBatchTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import com._42195km.msa.userrecapservice.application.dto.client.GetRunningRecordAppResponseDto;
+import com._42195km.msa.userrecapservice.application.service.client.RunningRecordClient;
+
+/**
+ * 월간 리캡 잡을 처음부터 끝까지 실행하고, DB에 저장된 결과를 확인한다.
+ * 러닝 기록 API만 가짜(mock)로 바꾼다.
+ */
+@SpringBootTest
+@SpringBatchTest
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+class RecapJobTest {
+
+	private static final String DISTANCE = "누적 거리";
+	private static final String PACE = "평균 페이스";
+
+	private final UUID userA = UUID.randomUUID();
+	private final UUID userB = UUID.randomUUID();
+
+	@Autowired
+	private JobLauncherTestUtils jobLauncherTestUtils;
+
+	@Autowired
+	private JdbcTemplate jdbcTemplate;
+
+	@MockitoBean
+	private RunningRecordClient runningRecordClient;
+
+	@Test
+	@DisplayName("각 사용자에게 자신의 누적 거리를 저장한다")
+	void savesEachUsersOwnDistance() throws Exception {
+		givenRunningRecords(
+			record(userA, 5.0, 5.0, "2025-03-01T07:00"),
+			record(userA, 7.0, 5.0, "2025-03-02T07:00"),
+			record(userB, 3.0, 5.0, "2025-03-01T07:00"));
+
+		runJob("2025-03");
+
+		assertThat(statistics(userA, DISTANCE)).isEqualTo(12.0);
+		assertThat(statistics(userB, DISTANCE)).isEqualTo(3.0);
+	}
+
+	@Test
+	@DisplayName("거리는 길수록 순위가 높다 (상위 0%가 1등)")
+	void ranksLongerDistanceHigher() throws Exception {
+		givenRunningRecords(
+			record(userA, 10.0, 5.0, "2025-03-01T07:00"),
+			record(userB, 3.0, 5.0, "2025-03-01T07:00"));
+
+		runJob("2025-03");
+
+		assertThat(percentile(userA, DISTANCE)).isEqualTo(0.0);
+		assertThat(percentile(userB, DISTANCE)).isEqualTo(50.0);
+	}
+
+	@Test
+	@DisplayName("페이스는 숫자가 작을수록(빠를수록) 순위가 높다")
+	void ranksFasterPaceHigher() throws Exception {
+		givenRunningRecords(
+			record(userA, 5.0, 4.0, "2025-03-01T07:00"),
+			record(userB, 5.0, 6.0, "2025-03-01T07:00"));
+
+		runJob("2025-03");
+
+		assertThat(percentile(userA, PACE)).isEqualTo(0.0);
+		assertThat(percentile(userB, PACE)).isEqualTo(50.0);
+	}
+
+	@Test
+	@DisplayName("말일 낮에 뛴 기록도 그 달에 포함한다")
+	void includesRecordsOnLastDayOfMonth() throws Exception {
+		givenRunningRecords(
+			record(userA, 5.0, 5.0, "2025-03-01T07:00"),
+			record(userA, 7.0, 5.0, "2025-03-31T18:00"));
+
+		runJob("2025-03");
+
+		assertThat(statistics(userA, DISTANCE)).isEqualTo(12.0);
+	}
+
+	@Test
+	@DisplayName("같은 달을 다시 실행해도 결과가 중복되거나 불어나지 않는다")
+	void rerunDoesNotDuplicate() throws Exception {
+		givenRunningRecords(
+			record(userA, 5.0, 5.0, "2025-03-01T07:00"),
+			record(userB, 3.0, 5.0, "2025-03-01T07:00"));
+
+		runJob("2025-03");
+		runJob("2025-03");
+
+		// 사용자 2명 x 통계 2종
+		assertThat(rowCount()).isEqualTo(4);
+		assertThat(statistics(userA, DISTANCE)).isEqualTo(5.0);
+	}
+
+	@Test
+	@DisplayName("그 달에 기록이 하나도 없어도 잡은 성공한다")
+	void succeedsWithoutRecords() throws Exception {
+		givenRunningRecords();
+
+		runJob("2025-03");
+
+		assertThat(rowCount()).isZero();
+	}
+
+	/** 러닝 기록 API 대역: 요청받은 기간의 기록만 돌려준다 */
+	private void givenRunningRecords(GetRunningRecordAppResponseDto... records) {
+		when(runningRecordClient.findAllRunningRecords(any(), any())).thenAnswer(invocation -> {
+			LocalDateTime start = invocation.getArgument(0);
+			LocalDateTime end = invocation.getArgument(1);
+			return Arrays.stream(records)
+				.filter(r -> !r.createdAt().isBefore(start) && !r.createdAt().isAfter(end))
+				.toList();
+		});
+	}
+
+	private GetRunningRecordAppResponseDto record(UUID userId, double distance, double pace, String createdAt) {
+		return GetRunningRecordAppResponseDto.builder()
+			.id(UUID.randomUUID())
+			.userId(userId)
+			.distance(distance)
+			.pace(pace)
+			.duration(Duration.ofMinutes((long)(distance * pace)))
+			.createdAt(LocalDateTime.parse(createdAt))
+			.build();
+	}
+
+	private void runJob(String targetMonth) throws Exception {
+		JobExecution execution = jobLauncherTestUtils.launchJob(new JobParametersBuilder()
+			.addString("targetMonth", targetMonth)
+			.addLong("time", System.nanoTime())
+			.toJobParameters());
+
+		assertThat(execution.getStatus()).isEqualTo(BatchStatus.COMPLETED);
+	}
+
+	private Double statistics(UUID userId, String name) {
+		return jdbcTemplate.queryForObject(
+			"select statistics from p_recap where user_id = ? and name = ?", Double.class, userId, name);
+	}
+
+	private Double percentile(UUID userId, String name) {
+		return jdbcTemplate.queryForObject(
+			"select user_percentile from p_recap where user_id = ? and name = ?", Double.class, userId, name);
+	}
+
+	private int rowCount() {
+		return jdbcTemplate.queryForObject("select count(*) from p_recap", Integer.class);
+	}
+}
