@@ -24,7 +24,14 @@ public class UserRecapServiceImpl implements UserRecapService {
 
 	@Override
 	@Transactional
-	public void createUserRecap(SummaryType summaryType, String targetMonth,
+	public void createMonthlyRecap(String targetMonth, Map<UUID, UserRunningStats> statsByUser) {
+		// 모든 통계 항목을 한 트랜잭션에서 교체한다. 하나라도 실패하면 전부 이전 결과로 남는다.
+		for (SummaryType summaryType : SummaryType.values()) {
+			replaceRecaps(summaryType, targetMonth, statsByUser);
+		}
+	}
+
+	private void replaceRecaps(SummaryType summaryType, String targetMonth,
 		Map<UUID, UserRunningStats> statsByUser) {
 
 		Map<UUID, Double> valueByUser = statsByUser.entrySet().stream()
@@ -42,7 +49,7 @@ public class UserRecapServiceImpl implements UserRecapService {
 				SummaryDetail.of(summaryType, e.getValue(), average, percentiles.get(e.getValue()))))
 			.toList();
 
-		// 같은 달을 다시 계산하면 이전 결과를 교체한다. 삭제와 저장이 한 트랜잭션이라 중간 상태가 보이지 않는다.
+		// 같은 달을 다시 계산하면 이전 결과를 교체한다
 		userRecapRepository.deleteByMonthAndName(targetMonth, summaryType.getName());
 		userRecapRepository.saveAll(recaps);
 	}
