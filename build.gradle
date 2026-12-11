@@ -24,3 +24,12 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// 모든 모듈(하위 프로젝트 포함)의 테스트 JVM을 서비스와 같은 서울 시간대로 띄운다.
+// 시간대가 시각 계산(월 경계, 자정 스케줄 등)에 영향을 주므로 개발 PC의 시간대와 상관없이 같은 결과가 나와야 한다.
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty 'user.timezone', 'Asia/Seoul'
+        environment 'TZ', 'Asia/Seoul'
+    }
+}

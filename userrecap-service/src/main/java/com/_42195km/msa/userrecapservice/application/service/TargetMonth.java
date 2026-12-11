@@ -1,5 +1,6 @@
 package com._42195km.msa.userrecapservice.application.service;
 
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.regex.Pattern;
 
@@ -21,5 +22,19 @@ public final class TargetMonth {
 			throw CustomBusinessException.from(UserRecapServiceCode.INVALID_TARGET_MONTH);
 		}
 		return YearMonth.parse(targetMonth).toString();
+	}
+
+	/**
+	 * 월에 속하는 기록의 생성 시각 범위: 그 달 1일 00:00 이상, 다음 달 1일 00:00 미만. 시각은 서울 기준이다.
+	 * 러닝 기록의 createdAt은 서울 시각의 LocalDateTime으로 저장되므로 같은 기준으로 자른다.
+	 */
+	public static Range rangeOf(YearMonth month) {
+		LocalDateTime start = month.atDay(1).atStartOfDay(RecapTimeZone.SEOUL).toLocalDateTime();
+		LocalDateTime end = month.plusMonths(1).atDay(1).atStartOfDay(RecapTimeZone.SEOUL).toLocalDateTime();
+		return new Range(start, end);
+	}
+
+	/** start 이상, end 미만 */
+	public record Range(LocalDateTime start, LocalDateTime end) {
 	}
 }

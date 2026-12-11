@@ -12,6 +12,8 @@ class PostgresContainerConfig {
 	@Bean
 	@ServiceConnection
 	PostgreSQLContainer<?> postgres() {
-		return new PostgreSQLContainer<>("postgres:16-alpine");
+		return new PostgreSQLContainer<>("postgres:16-alpine")
+			// 운영(RDS 파라미터 그룹)과 같은 서울 시간대(timezone). 기본 명령(-c fsync=off)에 시간대 설정을 더한다
+			.withCommand("postgres", "-c", "fsync=off", "-c", "timezone=Asia/Seoul", "-c", "log_timezone=Asia/Seoul");
 	}
 }

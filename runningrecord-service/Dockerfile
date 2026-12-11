@@ -15,9 +15,12 @@ RUN ./gradlew :runningrecord-service:bootJar -x test
 
 FROM eclipse-temurin:17-jre
 WORKDIR /app
+
+# 모든 서비스는 서울 시간대로 돈다 (이미지 기본값은 UTC). TZ는 OS(로그, date), user.timezone은 JVM에 적용된다
+ENV TZ=Asia/Seoul
 COPY --from=build /workspace/app/runningrecord-service/build/libs/*.jar app.jar
 
 RUN apt-get update && apt-get install -y curl
-ENTRYPOINT ["java", "-jar", "-Dspring.profiles.active=aws" ,"app.jar"]
+ENTRYPOINT ["java", "-jar", "-Duser.timezone=Asia/Seoul", "-Dspring.profiles.active=aws" ,"app.jar"]
 
 

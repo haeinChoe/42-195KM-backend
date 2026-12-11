@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -28,6 +29,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com._42195km.msa.userrecapservice.application.dto.client.GetRunningRecordAppResponseDto;
 import com._42195km.msa.userrecapservice.application.dto.client.RunningRecordPage;
+import com._42195km.msa.userrecapservice.application.service.RecapTimeZone;
 import com._42195km.msa.userrecapservice.application.service.client.RunningRecordClient;
 
 /**
@@ -105,6 +107,28 @@ class RecapJobTest {
 		runJob("2025-03");
 
 		assertThat(statistics(userA, DISTANCE)).isEqualTo(12.0);
+	}
+
+	@Test
+	@DisplayName("서울 12월 1일 06:00 기록은 12월 리캡에 들어가고 11월에는 들어가지 않는다 (UTC로 자르면 11월로 묶인다)")
+	void recordAtSeoulMorningOfFirstBelongsToThatMonth() throws Exception {
+		// 2026-11-30T21:00Z == 2026-12-01T06:00 KST. 서버가 UTC였을 때 이 기록은 11월로 묶였다
+		LocalDateTime firstMorning = LocalDateTime.ofInstant(Instant.parse("2026-11-30T21:00:00Z"), RecapTimeZone.SEOUL);
+		assertThat(firstMorning).isEqualTo(LocalDateTime.parse("2026-12-01T06:00"));
+		givenRunningRecords(
+			record(userA, 4.0, 5.0, "2026-11-30T23:59"),
+			record(userB, 3.0, 5.0, firstMorning.toString()));
+
+		runJob("2026-11");
+		// 11월에는 11월 30일 23:59의 기록만 있다
+		assertThat(rowCount()).isEqualTo(2);
+		assertThat(statistics(userA, DISTANCE)).isEqualTo(4.0);
+
+		runJob("2026-12");
+		// 12월 결과에는 12월 1일 06:00의 기록만 있다
+		assertThat(statistics(userB, DISTANCE)).isEqualTo(3.0);
+		assertThat(jdbcTemplate.queryForObject(
+			"select count(*) from p_recap where target_month = '2026-12' and user_id = ?", Integer.class, userA)).isZero();
 	}
 
 	@Test

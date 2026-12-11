@@ -1,21 +1,23 @@
 package com._42195km.msa.userrecapservice.presentation.dto.response;
 
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import com._42195km.msa.userrecapservice.application.service.RecapTimeZone;
 import com._42195km.msa.userrecapservice.domain.model.Recap;
 import com._42195km.msa.userrecapservice.domain.model.strategy.SummaryType;
 
 import lombok.extern.slf4j.Slf4j;
 
-/** 한 사용자의 한 달 리캡. p_recap의 행(통계 항목 하나)이 summaries의 항목 하나가 된다. */
+/** 한 사용자의 한 달 리캡. p_recap의 행(통계 항목 하나)이 summaries의 항목 하나가 된다. calculatedAt은 서울 오프셋(+09:00)이 붙는다. */
 public record UserRecapResponseDto(
 	UUID userId,
 	String targetMonth,
-	LocalDateTime calculatedAt,
+	OffsetDateTime calculatedAt,
 	List<RecapSummaryResponseDto> summaries
 ) {
 
@@ -31,7 +33,7 @@ public record UserRecapResponseDto(
 			.map(Recap::getCreatedAt)
 			.max(Comparator.naturalOrder())
 			.orElseThrow();
-		return new UserRecapResponseDto(userId, targetMonth, calculatedAt, summaries);
+		return new UserRecapResponseDto(userId, targetMonth, RecapTimeZone.toSeoulOffset(calculatedAt), summaries);
 	}
 
 	@Slf4j

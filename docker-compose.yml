@@ -7,6 +7,11 @@ services:
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=postgres
+      # 서버 기본 시간대를 서울로 (psql 등 JDBC 밖의 접속과 now() 기본값). 실행 옵션(-c)이 아래 command로 따로 있다
+      - TZ=Asia/Seoul
+      - PGTZ=Asia/Seoul
+    # -c 옵션은 기존 데이터 디렉터리가 있어도 항상 적용된다 (TZ는 최초 초기화 때만 반영된다)
+    command: postgres -c timezone=Asia/Seoul -c log_timezone=Asia/Seoul
     networks:
       - app_network
     volumes:

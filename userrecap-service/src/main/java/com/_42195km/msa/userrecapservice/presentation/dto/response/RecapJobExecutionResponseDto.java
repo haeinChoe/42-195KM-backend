@@ -1,13 +1,14 @@
 package com._42195km.msa.userrecapservice.presentation.dto.response;
 
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo;
 import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo.StepInfo;
+import com._42195km.msa.userrecapservice.application.service.RecapTimeZone;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
-/** 작업 실행 한 건. 시각 값은 아직 없으면(시작 전, 실행 중) 필드를 생략한다. */
+/** 작업 실행 한 건. 시각 값은 아직 없으면(시작 전, 실행 중) 필드를 생략하고, 있으면 서울 오프셋(+09:00)을 붙인다. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RecapJobExecutionResponseDto(
 	long jobExecutionId,
@@ -17,10 +18,10 @@ public record RecapJobExecutionResponseDto(
 	String status,
 	String exitCode,
 	String exitDescription,
-	LocalDateTime createTime,
-	LocalDateTime startTime,
-	LocalDateTime endTime,
-	LocalDateTime lastUpdated,
+	OffsetDateTime createTime,
+	OffsetDateTime startTime,
+	OffsetDateTime endTime,
+	OffsetDateTime lastUpdated,
 	long readCount,
 	long writeCount,
 	long skipCount,
@@ -36,10 +37,10 @@ public record RecapJobExecutionResponseDto(
 			info.status(),
 			info.exitCode(),
 			info.exitDescription(),
-			info.createTime(),
-			info.startTime(),
-			info.endTime(),
-			info.lastUpdated(),
+			RecapTimeZone.toSeoulOffset(info.createTime()),
+			RecapTimeZone.toSeoulOffset(info.startTime()),
+			RecapTimeZone.toSeoulOffset(info.endTime()),
+			RecapTimeZone.toSeoulOffset(info.lastUpdated()),
 			info.readCount(),
 			info.writeCount(),
 			info.skipCount(),
@@ -62,8 +63,8 @@ public record RecapJobExecutionResponseDto(
 		long writeSkipCount,
 		long processSkipCount,
 		long filterCount,
-		LocalDateTime startTime,
-		LocalDateTime endTime
+		OffsetDateTime startTime,
+		OffsetDateTime endTime
 	) {
 		static StepExecutionResponseDto from(StepInfo step) {
 			return new StepExecutionResponseDto(
@@ -79,8 +80,8 @@ public record RecapJobExecutionResponseDto(
 				step.writeSkipCount(),
 				step.processSkipCount(),
 				step.filterCount(),
-				step.startTime(),
-				step.endTime()
+				RecapTimeZone.toSeoulOffset(step.startTime()),
+				RecapTimeZone.toSeoulOffset(step.endTime())
 			);
 		}
 	}

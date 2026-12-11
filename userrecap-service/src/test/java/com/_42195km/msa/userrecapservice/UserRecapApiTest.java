@@ -1,5 +1,7 @@
 package com._42195km.msa.userrecapservice;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -65,7 +67,8 @@ class UserRecapApiTest {
 			.andExpect(jsonPath("$.message").isNotEmpty())
 			.andExpect(jsonPath("$.data.userId").value(userA.toString()))
 			.andExpect(jsonPath("$.data.targetMonth").value(MONTH))
-			.andExpect(jsonPath("$.data.calculatedAt").isNotEmpty())
+			// 시각은 서울 오프셋(+09:00)을 붙여 내보낸다
+			.andExpect(jsonPath("$.data.calculatedAt").value(matchesPattern("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?\\+09:00")))
 			.andExpect(jsonPath("$.data.summaries.length()").value(2))
 			// 항목 순서는 SummaryType 선언 순서로 고정이다
 			.andExpect(jsonPath("$.data.summaries[0].type").value("MONTHLY_CUMULATIVE_DISTANCE"))
@@ -129,7 +132,7 @@ class UserRecapApiTest {
 	}
 
 	@Test
-	@DisplayName("targetMonth가 없거나 yyyy-MM이 아니면 400 envelope이다. 권한 검사가 먼저다")
+	@DisplayName("targetMonth가 yyyy-MM이 아니면 400 envelope이다. 권한 검사가 먼저다")
 	void invalidTargetMonthIsBadRequest() throws Exception {
 		for (String bad : new String[] {"2025-13", "2025-3", "2025/03", "abc", "2025-03-01", "+12345-01"}) {
 			mockMvc.perform(recap(userA, bad, userA, "NORMAL"))
@@ -137,9 +140,6 @@ class UserRecapApiTest {
 				.andExpect(jsonPath("$.code").value("RECAP_INVALID_TARGET_MONTH"))
 				.andExpect(jsonPath("$.status").value(400));
 		}
-		mockMvc.perform(get("/api/v1/userRecaps/{userId}", userA).header("X-User-Id", userA).header("X-User-Role", "NORMAL"))
-			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").value("RECAP_INVALID_TARGET_MONTH"));
 
 		// 남의 리캡이면 월이 틀려도 400이 아니라 403이다
 		mockMvc.perform(recap(userA, "bad", userB, "NORMAL"))
@@ -147,12 +147,28 @@ class UserRecapApiTest {
 	}
 
 	@Test
-	@DisplayName("userId가 UUID가 아니면 Spring 기본 400이다 (envelope 아님)")
-	void malformedUserIdIsSpringDefaultBadRequest() throws Exception {
+	@DisplayName("targetMonth가 없으면 400 COM_014 envelope이고, data가 누락된 파라미터를 알려 준다")
+	void missingTargetMonthIsBadRequest() throws Exception {
+		mockMvc.perform(get("/api/v1/userRecaps/{userId}", userA).header("X-User-Id", userA).header("X-User-Role", "NORMAL"))
+			.andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.code").value("COM_014"))
+			.andExpect(jsonPath("$.status").value(400))
+			.andExpect(jsonPath("$.data[0]").value(containsString("targetMonth")))
+			// Spring 기본 본문의 필드는 없다
+			.andExpect(jsonPath("$.timestamp").doesNotExist())
+			.andExpect(jsonPath("$.path").doesNotExist());
+	}
+
+	@Test
+	@DisplayName("userId가 UUID가 아니면 400 COM_013 envelope이다")
+	void malformedUserIdIsBadRequest() throws Exception {
 		mockMvc.perform(get("/api/v1/userRecaps/{userId}", "not-a-uuid").param("targetMonth", MONTH)
 				.header("X-User-Id", userA).header("X-User-Role", "NORMAL"))
 			.andExpect(status().isBadRequest())
-			.andExpect(jsonPath("$.code").doesNotExist());
+			.andExpect(jsonPath("$.code").value("COM_013"))
+			.andExpect(jsonPath("$.status").value(400))
+			.andExpect(jsonPath("$.data[0]").value(containsString("userId")))
+			.andExpect(jsonPath("$.error").doesNotExist());
 	}
 
 	@Test

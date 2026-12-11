@@ -12,6 +12,7 @@ import org.springframework.retry.support.RetryTemplate;
 
 import com._42195km.msa.userrecapservice.application.dto.client.GetRunningRecordAppResponseDto;
 import com._42195km.msa.userrecapservice.application.dto.client.RunningRecordPage;
+import com._42195km.msa.userrecapservice.application.service.TargetMonth;
 import com._42195km.msa.userrecapservice.application.service.client.RunningRecordClient;
 
 import feign.FeignException;
@@ -26,7 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppResponseDto> {
 	private final RunningRecordClient runningRecordClient;
-	/** 조회 범위: startDate 이상, endDate(다음 달 1일 0시) 미만 */
+	/** 조회 범위: startDate 이상, endDate(다음 달 1일 0시) 미만. 서울 시각이다 */
 	private final LocalDateTime startDate;
 	private final LocalDateTime endDate;
 	private final int pageSize;
@@ -48,9 +49,9 @@ public class RunningRecordApiReader implements ItemReader<GetRunningRecordAppRes
 	private boolean reachedLastPage = false;
 
 	public RunningRecordApiReader(String targetMonth, RunningRecordClient runningRecordClient, int pageSize) {
-		YearMonth yearMonth = YearMonth.parse(targetMonth);
-		this.startDate = yearMonth.atDay(1).atStartOfDay();
-		this.endDate = yearMonth.plusMonths(1).atDay(1).atStartOfDay();
+		TargetMonth.Range range = TargetMonth.rangeOf(YearMonth.parse(targetMonth));
+		this.startDate = range.start();
+		this.endDate = range.end();
 		this.runningRecordClient = runningRecordClient;
 		this.pageSize = pageSize;
 		log.info("러닝 기록 조회 범위: {} 이상 {} 미만", startDate, endDate);
