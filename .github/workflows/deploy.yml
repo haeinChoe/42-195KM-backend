@@ -100,7 +100,8 @@ jobs:
   deploy:
     needs: changes
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'push' && needs.changes.outputs.changed_service_matrix != '{"service":[]}' || github.event_name == 'workflow_dispatch'}}
+    # 수동 실행에서는 changes가 건너뛰어지므로, !cancelled()가 없으면 이 잡도 건너뛴다
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.result == 'success' && needs.changes.outputs.changed_service_matrix != '{"service":[]}') }}
     strategy:
       matrix:
         service: ${{github.event_name == 'push' && fromJson(needs.changes.outputs.changed_service_matrix).service ||
@@ -156,7 +157,6 @@ jobs:
 
       - name: Deploy to Amazon ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2
-        if: ${{ matrix.service != 'gateway' }}
         with:
           task-definition: ${{ steps.task-def.outputs.task-definition }}
           service: ${{ matrix.service }}
