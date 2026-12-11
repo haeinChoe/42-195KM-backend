@@ -39,8 +39,9 @@ USER_URL=http://localhost:19003 AUTH_URL=http://localhost:19027 RUNNING_RECORD_U
 종료 코드 0이면 통과, 1이면 어긋난 응답이 있다는 뜻이다. 스택에는 user, auth, runningrecord, userrecap 서비스와 (선택) 게이트웨이,
 그리고 이들이 쓰는 PostgreSQL, Redis, Kafka가 필요하다. 가입 때마다 새 username을 쓰므로 같은 DB에 여러 번 돌려도 된다.
 리캡 시나리오는 MASTER와 NORMAL 사용자를 가입시키고, 이번 달에 러닝 기록을 만든 뒤 작업을 시작(202)해 끝날 때까지 폴링하고
-(러닝 기록의 `createdAt`은 서버가 "지금"으로 정하므로 대상 월은 이번 달(UTC)이다), 리캡 조회, 같은 달 재실행(결과 교체),
-권한 오류(403), 없는 실행(404), 같은 달 동시 시작(409)을 확인한다. 409는 요청 4개를 동시에 보내 작업이 도는 동안 겹치게 하는
+(러닝 기록의 `createdAt`은 서버가 "지금"으로 정하므로 대상 월은 이번 달(서울 시간대)이다), 리캡 조회, 같은 달 재실행(결과 교체),
+권한 오류(403), 없는 실행(404), 같은 달 동시 시작(409)을 확인한다.
+잘못된 JSON, UUID가 아닌 id, 없는 파라미터, 잘못된 메서드·Content-Type·경로처럼 예전에는 Spring 기본 본문으로 나오던 오류도 모두 envelope인지 (`code` 포함) 확인한다. 409는 요청 4개를 동시에 보내 작업이 도는 동안 겹치게 하는
 방식이라 이론상 겹치지 않을 수 있어서 최대 3번 다시 시도한다.
 백엔드를 고치면서 응답이 바뀌면 이 검증이 실패하므로, 그때 계약을 같이 고친다 (PR에서 한 번에).
 
@@ -75,10 +76,11 @@ npx orval --config orval.config.cjs
 - 필수 필드는 `?` 없이, 선택 필드만 `?`로 생성된다 (예: 검색의 `createdAt?`).
 - 이 계약에는 `null`이 오는 필드가 없어서 `nullable`이 없다. 나중에 생기면 `nullable: true`로 적고 `T | null`로 생성된다.
 - 응답 타입은 상태 코드별 유니온이다 (`createRunningRecordResponse200 | ...400 | ...401 | ...500`).
-  401은 본문이 비어 있고, 400/500은 두 가지 오류 모양(`ApiErrorResponse` 또는 `SpringErrorResponse`) 중 하나다.
+  401은 본문이 비어 있고(게이트웨이), 그 밖의 오류는 모두 하나의 모양(`ApiErrorResponse`)이다.
 - 생성 폴더는 커밋하지 않고 빌드 단계에서 만들거나, 커밋한다면 계약과 같은 PR에서 갱신한다.
 
 ## 알아 둘 것
 
 - `Authorization` 응답 헤더와 `data.accessToken`은 같은 문자열이고 `Bearer `가 이미 붙어 있다. 그대로 요청 헤더에 넣는다.
-- 오류 응답이 세 종류다 (공통 envelope, Spring 기본 오류, 게이트웨이의 빈 본문 401). 자세한 것은 `openapi.yaml`의 `info.description`.
+- 오류 응답이 두 종류다 (서비스의 공통 envelope, 게이트웨이의 빈 본문 401). 오류 코드 표는 `openapi.yaml`의 `info.description`.
+- 시간대: 서비스와 DB는 모두 `Asia/Seoul`이다. 리캡 응답의 시각은 `+09:00` 오프셋이 있고(`date-time`), 다른 서비스의 시각은 오프셋 없는 서울 시각이다.

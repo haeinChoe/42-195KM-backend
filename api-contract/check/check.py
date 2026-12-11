@@ -14,9 +14,11 @@ import sys
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+import jsonschema  # openapi-core가 이미 의존한다
 import requests
 import yaml
 from openapi_core import OpenAPI
@@ -31,6 +33,7 @@ VIA_GATEWAY = RR == GATEWAY  # 서비스를 직접 치면 토큰 검증(401)이 
 RECAP_VIA_GATEWAY = RECAP == GATEWAY
 JOB_DONE = ("COMPLETED", "FAILED", "STOPPED", "ABANDONED")  # BatchStatus 중 더 이상 바뀌지 않는 것
 CONTRACT = Path(os.environ.get("CONTRACT", Path(__file__).parent.parent / "openapi.yaml"))
+SEOUL = ZoneInfo("Asia/Seoul")  # 서비스는 모두 서울 시간대. 대상 월도 서울 기준이다
 
 spec = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
 validators = {}  # base URL -> OpenAPI. 계약의 servers 대신 실제로 친 주소를 서버로 보게 한다
@@ -46,8 +49,9 @@ results = []  # (ok, label, detail)
 covered = set()  # 시나리오가 호출한 operationId
 
 
-def call(base, op_id, label, method, path, expect, headers=None, quiet=False, **kw):
+def call(base, op_id, label, method, path, expect, headers=None, quiet=False, code=None, **kw):
     """요청을 보내고, 기대한 상태 코드인지 + 계약과 맞는지 확인한다. 응답을 돌려준다.
+    code를 주면 오류 envelope의 code도 확인한다 (예: COM_012).
     quiet이면 통과한 결과는 목록에 남기지 않는다(폴링처럼 여러 번 치는 요청용. 실패는 항상 남긴다)."""
     req = requests.Request(method, base + path, headers=headers or {}, **kw)
     resp = requests.Session().send(req.prepare(), timeout=30)
@@ -55,6 +59,10 @@ def call(base, op_id, label, method, path, expect, headers=None, quiet=False, **
     problems = []
     if resp.status_code not in (expect if isinstance(expect, tuple) else (expect,)):
         problems.append(f"expected HTTP {expect}, got {resp.status_code}")
+    if code is not None:
+        body = resp.json() if resp.headers.get("Content-Type", "").startswith("application/json") else None
+        if not isinstance(body, dict) or body.get("code") != code:
+            problems.append(f"expected error code {code}, got {resp.text[:150]!r}")
     try:  # 계약에 없는 상태 코드/헤더/본문 모양이면 여기서 예외가 난다
         validator_for(base).validate_response(RequestsOpenAPIRequest(req), RequestsOpenAPIResponse(resp))
     except Exception as e:  # noqa: BLE001
@@ -65,6 +73,31 @@ def call(base, op_id, label, method, path, expect, headers=None, quiet=False, **
             e = e.__cause__
     if problems or not quiet:
         results.append((not problems, f"{op_id}: {label} -> {resp.status_code}", "; ".join(problems)))
+    return resp
+
+
+def raw_error(label, method, path, status, code, headers=None, expect_headers=(), **kw):
+    """계약에 operation이 없는 요청(잘못된 메서드, 없는 경로, 잘못된 Content-Type)이 envelope 오류로 응답하는지 확인한다.
+    openapi-core는 계약에 없는 경로/메서드의 요청 자체를 거절하므로, 본문만 ApiErrorResponse 스키마로 검증한다."""
+    resp = requests.request(method, RR + path, headers=headers or {}, timeout=30, **kw)
+    problems = []
+    if resp.status_code != status:
+        problems.append(f"expected HTTP {status}, got {resp.status_code}")
+    try:
+        body = resp.json()
+        jsonschema.validate(body, spec["components"]["schemas"]["ApiErrorResponse"])
+        if body["code"] != code:
+            problems.append(f"expected error code {code}, got {body['code']}")
+        if body["status"] != status:
+            problems.append(f"body.status {body['status']} != HTTP {status}")
+    except ValueError:
+        problems.append(f"body is not JSON: {resp.text[:150]!r}")
+    except jsonschema.ValidationError as e:
+        problems.append(f"not an ApiErrorResponse: {e.message[:150]}")
+    for h in expect_headers:
+        if h not in resp.headers:
+            problems.append(f"missing response header {h}")
+    results.append((not problems, f"{label} -> {resp.status_code}", "; ".join(problems)))
     return resp
 
 
@@ -102,7 +135,7 @@ def main():
     call(USER, "signup", "blank username + bad email (validation)", "POST", "/api/v1/users", 400, j,
          json={**signup, "username": "", "email": "bad"})
     call(USER, "signup", "duplicate username", "POST", "/api/v1/users", 400, j, json=signup)
-    call(USER, "signup", "malformed JSON (Spring default)", "POST", "/api/v1/users", 400, j, data="{bad")
+    call(USER, "signup", "malformed JSON (COM_012)", "POST", "/api/v1/users", 400, j, code="COM_012", data="{bad")
 
     # ----- login (auth-service는 Kafka 이벤트로 유저를 받으므로 잠깐 404일 수 있다: 통과할 때까지 재시도) -----
     creds = {"username": name, "password": "Test1234!"}
@@ -129,29 +162,38 @@ def main():
                {**j, **auth}, json=body).json()["data"]
     call(RR, "createRunningRecord", "without userId (500 envelope)", "POST", "/api/v1/running-records", 500,
          {**j, **auth}, json={"distance": 1})
-    call(RR, "createRunningRecord", "malformed JSON (Spring default)", "POST", "/api/v1/running-records", 400,
-         {**j, **auth}, data="{bad")
+    call(RR, "createRunningRecord", "malformed JSON (COM_012)", "POST", "/api/v1/running-records", 400,
+         {**j, **auth}, code="COM_012", data="{bad")
 
     rid = "/api/v1/running-records/"
     got = call(RR, "getRunningRecord", "ok", "GET", rid + rec["id"], 200, auth).json()["data"]
     assert got == rec, "get returned something else than create"
     call(RR, "getRunningRecord", "unknown id (500 envelope, no 404)", "GET", rid + str(uuid.uuid4()), 500, auth)
-    call(RR, "getRunningRecord", "malformed id (Spring default)", "GET", rid + "not-a-uuid", 400, auth)
+    call(RR, "getRunningRecord", "malformed id (COM_013)", "GET", rid + "not-a-uuid", 400, auth, code="COM_013")
     if VIA_GATEWAY:
         call(RR, "getRunningRecord", "no token (gateway 401)", "GET", rid + rec["id"], 401)
 
     call(RR, "listRunningRecords", "ok", "GET", "/api/v1/running-records?page=0&size=2", 200, auth)
     call(RR, "listRunningRecords", "page past the end (empty)", "GET", "/api/v1/running-records?page=9999", 200, auth)
-    call(RR, "listRunningRecords", "size=0 (500 Spring default)", "GET", "/api/v1/running-records?size=0", 500, auth)
-    call(RR, "listRunningRecords", "page=abc (Spring default)", "GET", "/api/v1/running-records?page=abc", 400, auth)
+    call(RR, "listRunningRecords", "size=0 (500 COM_099, no internals)", "GET", "/api/v1/running-records?size=0", 500, auth,
+         code="COM_099")
+    call(RR, "listRunningRecords", "page=abc (COM_013)", "GET", "/api/v1/running-records?page=abc", 400, auth, code="COM_013")
     if VIA_GATEWAY:
         call(RR, "listRunningRecords", "no token (gateway 401)", "GET", "/api/v1/running-records", 401)
 
     s = "/api/v1/running-records/search"
     call(RR, "searchRunningRecords", "ok with createdAt", "GET", f"{s}?userId={user['id']}&createdAt=2026-01-01T00:00:00&size=1", 200, auth)
     call(RR, "searchRunningRecords", "ok without createdAt", "GET", f"{s}?userId={user['id']}", 200, auth)
-    call(RR, "searchRunningRecords", "missing userId (Spring default)", "GET", s, 400, auth)
-    call(RR, "searchRunningRecords", "createdAt without time (Spring default)", "GET", f"{s}?userId={user['id']}&createdAt=2026-01-01", 400, auth)
+    call(RR, "searchRunningRecords", "missing userId (COM_014)", "GET", s, 400, auth, code="COM_014")
+    call(RR, "searchRunningRecords", "createdAt without time (COM_013)", "GET", f"{s}?userId={user['id']}&createdAt=2026-01-01", 400, auth,
+         code="COM_013")
+
+    # ----- 계약에 operation이 없는 요청: 이것들도 envelope이어야 한다 (예전에는 Spring 기본 본문) -----
+    raw_error("wrong method POST /running-records/search (COM_015)", "POST", s, 405, "COM_015", auth, ["Allow"])
+    raw_error("unknown path under /running-records (COM_018)", "GET", "/api/v1/running-records/a/b/c", 404, "COM_018", auth)
+    raw_error("unsupported Content-Type (COM_016)", "POST", "/api/v1/running-records", 415, "COM_016",
+              {"Content-Type": "text/plain", **auth}, ["Accept"], data="x")
+    raw_error("unacceptable Accept (COM_017)", "GET", rid + rec["id"], 406, "COM_017", {"Accept": "application/xml", **auth})
     if VIA_GATEWAY:
         call(RR, "searchRunningRecords", "no token (gateway 401)", "GET", f"{s}?userId={user['id']}", 401)
 
@@ -188,6 +230,10 @@ def run_job(master, month):
     assert data["status"] == "COMPLETED", f"job ended {data['status']}: {data.get('exitDescription', '')[:300]}"
     assert [st["stepName"] for st in data["steps"]] == ["apiCallStep", "recapSaveStep"], data["steps"]
     assert data["steps"][1]["commitCount"] == 1, "recapSaveStep should commit once"
+    for field in ("createTime", "startTime", "endTime", "lastUpdated"):
+        assert data[field].endswith("+09:00"), f"{field} is not a Seoul time with offset: {data[field]}"
+    for st in data["steps"]:
+        assert st["startTime"].endswith("+09:00") and st["endTime"].endswith("+09:00"), st
     assert data["readCount"] == data["steps"][0]["readCount"] == data["steps"][0]["writeCount"] == data["writeCount"], \
         "job counts should be the sum of the steps (apiCallStep reads == writes, recapSaveStep 0)"
     return data
@@ -242,7 +288,7 @@ def recap_scenario(normal, name):
     """리캡: 가입(MASTER, 다른 NORMAL) -> 기록 -> 작업 시작/폴링 -> 조회 -> 재실행(교체) + 오류 케이스."""
     master = sign_up_and_log_in("MASTER", "m" + name)
     other = sign_up_and_log_in("NORMAL", "o" + name)  # 러닝 기록이 없는 다른 사용자
-    month = datetime.now(timezone.utc).strftime("%Y-%m")  # 서버(컨테이너)는 UTC. 기록은 "지금" 만들어지므로 이번 달
+    month = datetime.now(SEOUL).strftime("%Y-%m")  # 서버는 서울 시간대. 기록은 "지금" 만들어지므로 이번 달(서울 기준)
     j = {"Content-Type": "application/json"}
     jobs = "/api/v1/app/userRecaps/jobs"
     recap = "/api/v1/userRecaps/"
@@ -258,9 +304,10 @@ def recap_scenario(normal, name):
     for label, body in (("missing targetMonth", {}), ("month 13", {"targetMonth": "2026-13"}),
                         ("no zero padding", {"targetMonth": "2026-1"})):
         call(RECAP, "startRecapJob", f"{label} (400 envelope)", "POST", jobs, 400, {**j, **ident(master)}, json=body)
-    call(RECAP, "startRecapJob", "malformed JSON (Spring default)", "POST", jobs, 400, {**j, **ident(master)}, data="{bad")
+    call(RECAP, "startRecapJob", "malformed JSON (COM_012)", "POST", jobs, 400, {**j, **ident(master)}, code="COM_012",
+         data="{bad")
     call(RECAP, "getRecapJobExecution", "unknown execution", "GET", jobs + "/999999999", 404, ident(master))
-    call(RECAP, "getRecapJobExecution", "non-numeric id (Spring default)", "GET", jobs + "/abc", 400, ident(master))
+    call(RECAP, "getRecapJobExecution", "non-numeric id (COM_013)", "GET", jobs + "/abc", 400, ident(master), code="COM_013")
     call(RECAP, "getRecapJobExecution", "NORMAL is forbidden", "GET", jobs + "/1", 403, ident(normal))
 
     # ----- 기록 만들기. normal에게는 앞에서 만든 5.2km(pace 5.77)에 이어 3.1km(pace 7.0)를 더해 합계를 알고 있게 한다 -----
@@ -274,6 +321,8 @@ def recap_scenario(normal, name):
     mine = call(RECAP, "getUserRecap", "own recap", "GET", f"{recap}{normal['id']}?targetMonth={month}", 200,
                 ident(normal)).json()["data"]
     assert mine["userId"] == normal["id"] and mine["targetMonth"] == month
+    assert mine["calculatedAt"].endswith("+09:00"), f"calculatedAt has no Seoul offset: {mine['calculatedAt']}"
+    print("recap calculatedAt:", mine["calculatedAt"])
     by_type = {sm["type"]: sm for sm in mine["summaries"]}
     assert list(by_type) == ["MONTHLY_CUMULATIVE_DISTANCE", "MONTHLY_AVERAGE_PACE"], list(by_type)
     assert abs(by_type["MONTHLY_CUMULATIVE_DISTANCE"]["statistics"] - (5.2 + 3.1)) < 1e-6, by_type
@@ -288,9 +337,10 @@ def recap_scenario(normal, name):
          ident(normal))
     call(RECAP, "getUserRecap", "month 13 (400 envelope)", "GET", f"{recap}{normal['id']}?targetMonth=2026-13", 400,
          ident(normal))
-    call(RECAP, "getUserRecap", "missing targetMonth (400 envelope)", "GET", f"{recap}{normal['id']}", 400, ident(normal))
-    call(RECAP, "getUserRecap", "userId is not a UUID (Spring default)", "GET", f"{recap}not-a-uuid?targetMonth={month}",
-         400, ident(normal))
+    call(RECAP, "getUserRecap", "missing targetMonth (COM_014)", "GET", f"{recap}{normal['id']}", 400, ident(normal),
+         code="COM_014")
+    call(RECAP, "getUserRecap", "userId is not a UUID (COM_013)", "GET", f"{recap}not-a-uuid?targetMonth={month}",
+         400, ident(normal), code="COM_013")
 
     months = call(RECAP, "listUserRecapMonths", "own months", "GET", f"{recap}{normal['id']}/months", 200,
                   ident(normal)).json()["data"]["months"]
@@ -302,8 +352,8 @@ def recap_scenario(normal, name):
     empty = call(RECAP, "listUserRecapMonths", "no recap yet -> empty list", "GET", f"{recap}{other['id']}/months", 200,
                  ident(other)).json()["data"]["months"]
     assert empty == [], empty
-    call(RECAP, "listUserRecapMonths", "userId is not a UUID (Spring default)", "GET", f"{recap}not-a-uuid/months", 400,
-         ident(normal))
+    call(RECAP, "listUserRecapMonths", "userId is not a UUID (COM_013)", "GET", f"{recap}not-a-uuid/months", 400,
+         ident(normal), code="COM_013")
 
     # ----- 같은 달 작업이 겹치면 409 (동시에 보내 본다) -----
     overlap_runs(master, month)
@@ -316,7 +366,8 @@ def recap_scenario(normal, name):
                  ident(normal)).json()["data"]
     assert len(again["summaries"]) == 2, "re-run must replace, not append"
     assert abs(again["summaries"][0]["statistics"] - (5.2 + 3.1 + 1.9)) < 1e-6, again["summaries"][0]
-    assert again["calculatedAt"] > mine["calculatedAt"], (mine["calculatedAt"], again["calculatedAt"])
+    assert datetime.fromisoformat(again["calculatedAt"]) > datetime.fromisoformat(mine["calculatedAt"]), \
+        (mine["calculatedAt"], again["calculatedAt"])
     months = call(RECAP, "listUserRecapMonths", "months after re-run", "GET", f"{recap}{normal['id']}/months", 200,
                   ident(normal)).json()["data"]["months"]
     assert months.count(month) == 1, f"month duplicated after re-run: {months}"

@@ -25,21 +25,49 @@ info:
     Jackson은 기본 설정을 쓰므로 `null`인 Java 필드는 `null`로 직렬화된다. 이 계약의 어떤 필드도 `null`이 되지 않으므로
     (코드와 실제 응답으로 확인했다) `nullable`은 없다.
 
-    ## 오류 형태 (응답 주체에 따라 세 가지)
-    1. **Envelope** (`ApiErrorResponse`): 비즈니스 오류와 Bean Validation에 대한 `common`의 `GlobalExceptionHandler` 응답
-       (`code` + `message` + `status`. `data`는 검증 오류일 때만 메시지 목록이며 코드는 `COM_010`).
-    2. **Spring 기본** (`SpringErrorResponse`): 핸들러가 처리하지 않는 경우의 `{ timestamp, status, error, path }`.
-       잘못된 JSON, 파라미터 타입 오류, 파라미터 누락, 잡히지 않은 예외(500)가 해당한다.
-    3. **게이트웨이 401**: 토큰이 없거나, 형식이 잘못되었거나, 만료, 블랙리스트, 알 수 없는 토큰이거나 auth-service에 연결할 수 없을 때
+    ## 오류 형태
+    1. **Envelope** (`ApiErrorResponse`): 서비스가 내는 **모든** 오류. `common`의 `GlobalExceptionHandler`가 비즈니스 오류,
+       Bean Validation, 요청 형식 오류, 라우팅 오류, 잡히지 않은 예외(500)를 모두 `code` + `message` + `status`로 바꾼다.
+       `data`는 문제가 된 값을 알려 줄 때만 있고(문자열 목록), 없으면 필드 자체를 생략한다. 컨트롤러 밖에서 나는 오류
+       (서블릿 필터, 컨테이너가 보내는 `/error`)도 `GlobalErrorAttributes`가 같은 모양으로 맞춘다. Spring 기본 본문
+       (`{ timestamp, status, error, path }`)은 서비스에서 더 이상 나오지 않는다. 내부 예외 메시지와 스택은 응답에 담지 않는다(로그에만 남는다).
+    2. **게이트웨이 401**: 토큰이 없거나, 형식이 잘못되었거나, 만료, 블랙리스트, 알 수 없는 토큰이거나 auth-service에 연결할 수 없을 때
        상태 401과 **빈 본문**(JSON 없음, `Content-Type` 없음).
+
+    게이트웨이는 `common`을 쓰지 않는 WebFlux 앱이라 위 1번이 적용되지 않는다. 게이트웨이 자신이 내는 오류(라우트가 없는 경로,
+    서비스에 연결할 수 없음)는 이 계약의 범위 밖이며 Spring WebFlux 기본 형태일 수 있다. 서비스의 응답은 게이트웨이가 그대로 전달한다.
+
+    공통 오류 코드(`CommonServiceCode`):
+
+    | code | HTTP | 의미 |
+    |---|---|---|
+    | `COM_010` | 400 | Validation 실패 (`@Valid` 본문, 컨트롤러 파라미터 제약 조건 위반). `data`에 필드마다 한 줄 |
+    | `COM_011` | 403 | 권한 없음 |
+    | `COM_012` | 400 | 요청 본문을 읽을 수 없음 (잘못된 JSON, 알 수 없는 enum 값, 본문 누락). 파서 메시지는 담지 않는다 |
+    | `COM_013` | 400 | 경로/쿼리 값의 형식이 틀림 (UUID 아님, 숫자 아님 등). `data`가 값을 알려 준다 |
+    | `COM_014` | 400 | 필수 쿼리 파라미터/헤더가 없음. `data`가 이름을 알려 준다 |
+    | `COM_015` | 405 | 지원하지 않는 HTTP 메서드 (`Allow` 헤더 유지) |
+    | `COM_016` | 415 | 지원하지 않는 `Content-Type` |
+    | `COM_017` | 406 | 제공할 수 없는 `Accept` |
+    | `COM_018` | 404 | 없는 경로(리소스). 서비스 자체의 "없음"(`RECAP_...`, `E_...`)과 다르다 |
+    | `COM_019` | 413 | 요청이 너무 큼 |
+    | `COM_020` | 4xx | 그 밖의 4xx (`ResponseStatusException` 등). 상태는 예외가 가진 값 |
+    | `COM_021` | 503 | 일시적으로 사용할 수 없음 |
+    | `COM_099` | 500 | 잡히지 않은 모든 예외. 원인은 서버 로그에만 있다 |
 
     ## 형식
     - `timer`는 `PT30M`, `PT1H2M3.5S` 같은 ISO-8601 duration 문자열이다(Java `Duration`).
     - `birth`는 `yyyy-MM-dd`이다. id는 UUID이다.
     - `Page`는 Spring의 `PageImpl`을 JSON으로 만든 것이다. `sort`는 **배열**이다(엔드포인트가 sort 파라미터를 받지 않으므로 여기서는 항상 `[]`).
-    - `createdAt`(검색)은 **오프셋 없는** 로컬 date-time이며 `yyyy-MM-ddTHH:mm:ss` 형식이다.
-      리캡 응답의 시각 필드(`createTime`, `calculatedAt` 등)도 오프셋이 없는 `yyyy-MM-ddTHH:mm:ss[.SSSSSS]` 형식이다.
-      RFC 3339 `date-time`이 아니므로(오프셋이 필수) `format: date-time` 대신 `pattern`으로 적었다.
+    - `createdAt`(검색)은 **오프셋 없는** 로컬 date-time이며 `yyyy-MM-ddTHH:mm:ss` 형식이다(서울 시각, 아래 "시간대" 참고).
+      리캡 응답의 시각 필드(`createTime`, `calculatedAt` 등)는 **오프셋이 있는** RFC 3339 `date-time`이다(`...+09:00`).
+
+    ## 시간대
+    **서비스는 모두 `Asia/Seoul`(UTC+9)로 동작하고 데이터베이스도 같다.** 시각을 정하는 모든 것이 서울 기준이다:
+    러닝 기록의 생성 시각, 리캡의 "한 달"(1일 00:00 이상, 다음 달 1일 00:00 미만)과 자정 스케줄.
+    - **리캡 API(userrecap-service)의 시각 필드는 오프셋이 있다**: `2026-12-12T00:36:49.263+09:00` (`format: date-time`).
+    - **다른 서비스의 시각은 오프셋이 없다**: 값은 서울 시각의 벽시계 값이다(예: 러닝 기록 검색의 `createdAt` 파라미터 `2026-12-01T06:00:00`).
+      오프셋이 없는 값을 `Z`나 클라이언트 로컬 시각으로 해석하지 말고 서울 시각으로 읽는다.
 
     ## 백엔드 특이사항 (문서화일 뿐 권장하지 않음)
     - 러닝 기록 생성은 `body.status`가 201인데 **HTTP 200**으로 응답한다.
@@ -60,7 +88,7 @@ info:
 
     **같은 달을 다시 실행하면 결과가 교체된다**: 해당 `(targetMonth, statistic)`의 행을 삭제하고 새 행을 같은
     트랜잭션에서 넣으므로, 재실행해도 사본이 늘지 않고 실패한 실행은 이전 결과를 그대로 둔다. 스케줄러(`recap.schedule.cron`,
-    기본값 `0 0 0 * * *`)는 매일 밤 어제가 속한 달에 대해 같은 일을 한다. 수동 실행은 고유한 `time` job 파라미터를 추가하므로
+    기본값 `0 0 0 * * *`, 서울 시간대)는 매일 서울 자정에 어제(서울 기준)가 속한 달에 대해 같은 일을 한다. 수동 실행은 고유한 `time` job 파라미터를 추가하므로
     같은 달을 몇 번이든 시작할 수 있다.
 
     팀이 Notion에 적어 둔 원래 리캡 목록(만들어지지 않았다)은 `GET /api/v1/app/userRecaps`,
@@ -210,7 +238,7 @@ paths:
       description: |
         호출자와 무관하게 **모든** 사용자의 기록을 페이지로 반환한다. 데이터베이스 순서이다(sort 파라미터 없음).
         마지막 페이지를 넘어서는 페이지는 `content`가 빈 정상 200이다.
-        `size=0`이나 음수 `page`는 500(Spring 기본 형태)으로 응답한다.
+        `size=0`이나 음수 `page`는 500(`COM_099`)으로 응답한다.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
@@ -235,7 +263,7 @@ paths:
       description: |
         `createdAt`(포함)부터 현재까지 생성된 `userId`의 기록. `createdAt`이 없으면 전체
         이력을 검색한다. 삭제된 기록은 반환하지 않는다. 데이터베이스 순서이다(sort 파라미터 없음).
-        `createdAt`에는 시간이 포함되어야 한다(`2026-01-01T00:00:00`). 날짜만 보내면 400(Spring 기본 형태)이다.
+        `createdAt`에는 시간이 포함되어야 한다(`2026-01-01T00:00:00`). 날짜만 보내면 400 `COM_013`이다.
       parameters:
         - name: userId
           in: query
@@ -273,7 +301,7 @@ paths:
       summary: 러닝 기록 한 건 조회
       description: |
         **404는 없다**: 없는(또는 삭제된) id는 envelope `RUNNING_RECORD_GET_FAIL`과 함께 HTTP 500으로 응답한다.
-        형식이 잘못된 id는 Spring 기본 형태의 400이다.
+        형식이 잘못된 id는 400 `COM_013`이다.
       parameters:
         - name: runningRecordId
           in: path
@@ -310,7 +338,7 @@ paths:
 
         구현 메모: 작업은 비동기로 실행한다(`TaskExecutor`를 쓰는 `JobLauncher`). 기본 launcher는 호출 스레드에서
         작업을 실행하므로 요청을 막아 버린다. `Location`은 호스트 없는 경로이다(게이트웨이 기준으로 그대로 따라가면 된다).
-        본문이 잘못된 JSON이면 Spring 기본 400(`SpringErrorResponse`)이다.
+        본문이 잘못된 JSON이면 400 `COM_012`이다.
       requestBody:
         required: true
         content:
@@ -332,12 +360,12 @@ paths:
                 $ref: '#/components/schemas/RecapJobAcceptedEnvelope'
         '400':
           description: |
-            `targetMonth`가 없거나 `yyyy-MM` 형식의 월이 아니다(envelope, 코드 `RECAP_INVALID_TARGET_MONTH`).
-            본문이 잘못된 JSON이면 Spring 기본 오류 본문이다.
+            `targetMonth`가 없거나 `yyyy-MM` 형식의 월이 아니다(`RECAP_INVALID_TARGET_MONTH`).
+            본문이 잘못된 JSON이면 `COM_012`이다.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/ApiErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -387,11 +415,17 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '400':
-          description: '`jobExecutionId`가 정수가 아니다 (Spring 기본 오류 본문)'
+          description: '`jobExecutionId`가 정수가 아니다 (`COM_013`)'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SpringErrorResponse'
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                code: COM_013
+                data:
+                  - '필드 - {jobExecutionId} 입력값 - {abc} 메시지- {long 형식이어야 합니다}'
+                message: 요청 값의 형식이 올바르지 않습니다
+                status: 400
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
@@ -433,12 +467,13 @@ paths:
                 $ref: '#/components/schemas/UserRecapEnvelope'
         '400':
           description: |
-            `targetMonth`가 없거나 `yyyy-MM` 형식의 월이 아니다(envelope, 코드 `RECAP_INVALID_TARGET_MONTH`).
-            `userId`가 UUID가 아니면 Spring 기본 오류 본문이다. 권한 검사가 먼저이므로 남의 리캡이면 403이다.
+            `userId`가 UUID가 아니면 `COM_013`, `targetMonth`가 없으면 `COM_014`이다. 둘은 요청을 읽는 단계의 오류라
+            권한 검사보다 먼저이다. `targetMonth`가 `yyyy-MM` 형식이 아니면 `RECAP_INVALID_TARGET_MONTH`이며,
+            이것은 권한 검사 뒤이므로 남의 리캡이면 월이 틀려도 403이다.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/ApiErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -468,11 +503,17 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecapMonthsEnvelope'
         '400':
-          description: '`userId`가 UUID가 아니다 (Spring 기본 오류 본문)'
+          description: '`userId`가 UUID가 아니다 (`COM_013`)'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SpringErrorResponse'
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                code: COM_013
+                data:
+                  - '필드 - {userId} 입력값 - {not-a-uuid} 메시지- {UUID 형식이어야 합니다}'
+                message: 요청 값의 형식이 올바르지 않습니다
+                status: 400
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -517,29 +558,28 @@ components:
   responses:
     BadRequest:
       description: |
-        잘못된 요청이며 두 가지 형태 중 하나이다. Envelope: Bean Validation(`COM_010`, `data`에 메시지 목록),
-        username 중복(`E_DUPL_USER`), 비밀번호 불일치(`E_LOGIN_FAILED_WORNG_PASSWORD`).
-        Spring 기본: 잘못된 JSON, 잘못된 enum 값, 파라미터 타입 오류, 필수 파라미터 누락.
+        잘못된 요청(envelope). Bean Validation(`COM_010`, `data`에 메시지 목록), 잘못된 JSON이나 enum 값(`COM_012`),
+        파라미터 타입 오류(`COM_013`), 필수 파라미터 누락(`COM_014`), username 중복(`E_DUPL_USER`),
+        비밀번호 불일치(`E_LOGIN_FAILED_WORNG_PASSWORD`).
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/ApiErrorResponse'
           examples:
             validation:
-              summary: Bean Validation 오류 (envelope)
+              summary: Bean Validation 오류
               value:
                 code: COM_010
                 data:
                   - '필드 - {username} 입력값 - {} 메시지- {유저 이름은 공백일 수 없습니다.}'
                 message: Validation 실패
                 status: 400
-            springDefault:
-              summary: 잘못된 요청 (Spring 기본)
+            malformedBody:
+              summary: 잘못된 JSON
               value:
-                timestamp: '2026-12-11T13:49:16.841+00:00'
+                code: COM_012
+                message: 요청 본문을 읽을 수 없습니다
                 status: 400
-                error: Bad Request
-                path: /api/v1/running-records
     Unauthorized:
       description: |
         **게이트웨이**가 빈 본문(JSON 없음, `Content-Type` 없음)으로 응답한다. 토큰이 없거나, 형식이 잘못되었거나,
@@ -578,38 +618,37 @@ components:
             status: 404
     ServerError:
       description: |
-        서버 실패이며 두 가지 형태 중 하나이다. Envelope: 러닝 기록 서비스(`RUNNING_RECORD_CREATE_FAIL`,
-        없는 id에 대한 `RUNNING_RECORD_GET_FAIL`). Spring 기본: 잡히지 않은 모든 예외(`birth`나 `phone` 없는
-        회원가입, `size=0`).
+        서버 실패(envelope). 러닝 기록 서비스가 코드로 감싼 실패(`RUNNING_RECORD_CREATE_FAIL`, 없는 id에 대한
+        `RUNNING_RECORD_GET_FAIL`)와, 잡히지 않은 모든 예외(`COM_099`: `birth`나 `phone` 없는 회원가입, `size=0`)이다.
+        `COM_099`는 원인을 응답에 담지 않는다.
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/ApiErrorResponse'
           examples:
-            envelope:
-              summary: 없는 러닝 기록 id (envelope)
+            wrapped:
+              summary: 없는 러닝 기록 id
               value:
                 code: RUNNING_RECORD_GET_FAIL
                 message: 러닝 기록 가져오기가 실패하였습니다.
                 status: 500
-            springDefault:
-              summary: 잡히지 않은 예외 (Spring 기본)
+            unexpected:
+              summary: 잡히지 않은 예외
               value:
-                timestamp: '2026-12-11T13:49:17.093+00:00'
+                code: COM_099
+                message: 서버 내부 오류가 발생했습니다
                 status: 500
-                error: Internal Server Error
-                path: /api/v1/running-records
   schemas:
     # ---------- 오류 ----------
     ApiErrorResponse:
       type: object
-      description: '`common`의 `GlobalExceptionHandler`가 내려주는 오류 본문(검증 오류를 제외하면 `data`가 없는 envelope).'
+      description: '서비스의 모든 오류 본문. `common`의 `GlobalExceptionHandler`(와 `GlobalErrorAttributes`)가 내려준다. `data`는 값을 알려 줄 때만 있다.'
       additionalProperties: false
       required: [code, message, status]
       properties:
         code:
           type: string
-          description: '오류 코드, 예: `COM_010`, `E_DUPL_USER`, `E_LOGIN_FAILED_WORNG_PASSWORD`, `E_NOT_FOUND_AUTH_USER`, `RUNNING_RECORD_GET_FAIL`'
+          description: '오류 코드, 예: `COM_010`~`COM_021`, `COM_099`(위 표), `E_DUPL_USER`, `E_LOGIN_FAILED_WORNG_PASSWORD`, `E_NOT_FOUND_AUTH_USER`, `RUNNING_RECORD_GET_FAIL`'
           example: E_DUPL_USER
         message:
           type: string
@@ -621,35 +660,9 @@ components:
           example: 400
         data:
           type: array
-          description: 검증 오류(`COM_010`)에만 있다. 잘못된 필드마다 메시지 하나
+          description: '`COM_010`(검증), `COM_013`(형식), `COM_014`(누락)에만 있다. 잘못된 값마다 메시지 하나'
           items:
             type: string
-    SpringErrorResponse:
-      type: object
-      description: Spring Boot 기본 오류 본문(`BasicErrorController`). `common`의 핸들러에 걸리지 않을 때 사용된다.
-      additionalProperties: false
-      required: [timestamp, status, error, path]
-      properties:
-        timestamp:
-          type: string
-          format: date-time
-          example: '2026-12-11T13:49:16.841+00:00'
-        status:
-          type: integer
-          format: int32
-          example: 400
-        error:
-          type: string
-          description: 상태의 reason phrase
-          example: Bad Request
-        path:
-          type: string
-          example: /api/v1/running-records
-    ErrorResponse:
-      description: 서비스가 응답할 수 있는 두 오류 형태 중 하나.
-      oneOf:
-        - $ref: '#/components/schemas/ApiErrorResponse'
-        - $ref: '#/components/schemas/SpringErrorResponse'
     # ---------- 회원가입 / 로그인 ----------
     Gender:
       type: string
@@ -1076,11 +1089,11 @@ components:
           format: int64
         startTime:
           type: string
-          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
-          description: 'zone 오프셋 없는 서버 로컬 시간(예: `2026-12-01T00:00:03.120`)'
+          format: date-time
+          description: '서울 시각, 오프셋 포함(예: `2026-12-01T00:00:03.120+09:00`)'
         endTime:
           type: string
-          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
+          format: date-time
           description: step이 실행 중일 때는 없다
     RecapJobExecution:
       type: object
@@ -1113,19 +1126,19 @@ components:
           description: job이 실패했을 때의 오류 텍스트, 아니면 빈 값
         createTime:
           type: string
-          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
-          description: zone 오프셋 없는 서버 로컬 시간
+          format: date-time
+          description: 서울 시각, 오프셋 포함(`+09:00`)
         startTime:
           type: string
-          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
+          format: date-time
           description: job이 시작되기 전에는 없다
         endTime:
           type: string
-          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
+          format: date-time
           description: job이 실행 중일 때는 없다
         lastUpdated:
           type: string
-          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
+          format: date-time
         readCount:
           type: integer
           format: int64
@@ -1188,8 +1201,8 @@ components:
           example: 2026-11
         calculatedAt:
           type: string
-          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
-          description: 이 행들이 기록된 시각, 즉 이를 교체한 마지막 실행의 시각(서버 로컬 시간, zone 오프셋 없음)
+          format: date-time
+          description: 이 행들이 기록된 시각, 즉 이를 교체한 마지막 실행의 시각(서울 시각, 오프셋 `+09:00` 포함)
         summaries:
           type: array
           items:
