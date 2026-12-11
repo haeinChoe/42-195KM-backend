@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import com._42195km.msa.user.presentation.dto.request.AuthUserCreateSyncRequestDto;
 import com._42195km.msa.user.presentation.dto.request.AuthUserUpdateSyncRequestDto;
 
-@FeignClient(name = "auth-service", path = "/api")
+@FeignClient(name = "auth-service", url = "${services.auth.url}", path = "/api")
 public interface AuthServiceClient {
 
 	@PostMapping("/v1/auths")

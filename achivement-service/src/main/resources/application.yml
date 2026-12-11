@@ -1,3 +1,7 @@
+services:
+  user:
+    url: http://localhost:${USER_SERVER:19003}
+
 spring:
   application:
     name: achivement-service
@@ -55,11 +59,6 @@ logging:
         transaction: debug
         orm:
           jpa: debug
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
 
 management:
   endpoint:

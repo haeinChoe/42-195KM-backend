@@ -53,9 +53,3 @@ management:
   tracing:
     sampling:
       probability: 1.0
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
-

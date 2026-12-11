@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com._42195km.msa.rankingservice.presentation.dto.response.RunningRecordResponseDto;
 
-@FeignClient(name = "runningrecord-service", path = "/api")
+@FeignClient(name = "runningrecord-service", url = "${services.running-record.url}", path = "/api")
 public interface RunningRecordServiceClient {
 
 	@GetMapping("/v1/running-records")

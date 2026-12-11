@@ -1,3 +1,7 @@
+services:
+  user:
+    url: http://user-service:19003
+
 spring:
   application:
     name: achivement-service
@@ -52,10 +56,3 @@ logging:
         transaction: debug
         orm:
           jpa: debug
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
-  instance:
-      non-secure-port: ${ACHIEVEMENT_SERVER}

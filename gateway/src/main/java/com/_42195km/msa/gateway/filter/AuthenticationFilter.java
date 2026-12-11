@@ -1,5 +1,6 @@
 package com._42195km.msa.gateway.filter;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,9 @@ public class AuthenticationFilter implements GlobalFilter {
 
 	// private final JwtUtil jwtUtil;
 	private final WebClient.Builder webClientBuilder;
+
+	@Value("${services.auth.url}")
+	private String authServiceUrl;
 
 	@Override
 	public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -49,7 +53,7 @@ public class AuthenticationFilter implements GlobalFilter {
 		// 트-슈 : OpenFeing -> 순환참조문제 발생 / WebFlux기반  비동기식 구현
 		return webClientBuilder.build()
 			.post()
-			.uri("lb://auth-service/api/v1/auth/validate-token")
+			.uri(authServiceUrl + "/api/v1/auth/validate-token")
 			.header("Authorization", token)  // Authorization 헤더를 명시적으로 추가
 			.bodyValue(TokenRequestDto.builder()
 				.token(token)

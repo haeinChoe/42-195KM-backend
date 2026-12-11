@@ -62,10 +62,3 @@ management:
   metrics:
     tags:
       application: chatbot-service
-
-
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}

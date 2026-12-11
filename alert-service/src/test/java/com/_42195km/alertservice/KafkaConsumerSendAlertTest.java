@@ -23,7 +23,6 @@ import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.TestPropertySource;
 
 import java.util.Map;
 import java.util.UUID;
@@ -35,9 +34,6 @@ import java.util.concurrent.TimeUnit;
 @DirtiesContext
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 @ActiveProfiles("test")
-@TestPropertySource(properties = {
-        "eureka.client.register-with-eureka=false",
-        "eureka.client.fetch-registry=false"})
 @EmbeddedKafka(
         bootstrapServersProperty = "spring.kafka.bootstrap-servers")
 public class KafkaConsumerSendAlertTest {

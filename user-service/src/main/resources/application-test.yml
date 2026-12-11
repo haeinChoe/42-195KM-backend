@@ -16,14 +16,6 @@ spring:
 server:
   port: ${USER_SERVER}
 
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
-    register-with-eureka: false
-    fetch-registry: false
-    should-unregister-on-shutdown: false
-
 logging:
   level:
     root: info

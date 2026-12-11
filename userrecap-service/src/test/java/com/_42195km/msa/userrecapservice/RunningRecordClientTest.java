@@ -56,8 +56,8 @@ class RunningRecordClientTest {
 			exchange.close();
 		});
 		server.start();
-		// Eureka 대신 이 주소를 runningrecord-service로 등록
-		registry.add("spring.cloud.discovery.client.simple.instances.runningrecord-service[0].uri",
+		// 러닝 기록 서비스의 주소를 이 가짜 서버로 바꾼다
+		registry.add("services.running-record.url",
 			() -> "http://localhost:" + server.getAddress().getPort());
 	}
 

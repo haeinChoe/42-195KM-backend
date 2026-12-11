@@ -49,11 +49,3 @@ logging:
         transaction: debug
         orm:
           jpa: debug
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
-    register-with-eureka: false
-    fetch-registry: false
-    should-unregister-on-shutdown: false

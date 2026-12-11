@@ -59,9 +59,6 @@ jobs:
             runningrecord-service:
               - 'runningrecord-service/**'
               - 'common/**'
-            server:
-              - 'server/**'
-              - 'common/**'
             user-service:
               - 'user-service/**'
               - 'common/**'
@@ -83,7 +80,6 @@ jobs:
           [[ "${{ steps.filter.outputs.gateway }}" == 'true' ]] && services+=("gateway")
           [[ "${{ steps.filter.outputs.ranking-service }}" == 'true' ]] && services+=("ranking-service")
           [[ "${{ steps.filter.outputs.runningrecord-service }}" == 'true' ]] && services+=("runningrecord-service")
-          [[ "${{ steps.filter.outputs.server }}" == 'true' ]] && services+=("server")
           [[ "${{ steps.filter.outputs.user-service }}" == 'true' ]] && services+=("user-service")
           [[ "${{ steps.filter.outputs.userrecap-service }}" == 'true' ]] && services+=("userrecap-service")
           

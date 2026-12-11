@@ -1,3 +1,7 @@
+services:
+  auth:
+    url: http://auth-service:19027
+
 # Prod - AWS
 spring:
   application:
@@ -12,11 +16,6 @@ spring:
     consumer:
       auto-offset-reset: earliest
       group-id: user-group
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}  # Eureka 서버 URL
-  instance:
-    non-secure-port: ${USER_SERVER}
+
 server:
   port: ${USER_SERVER}

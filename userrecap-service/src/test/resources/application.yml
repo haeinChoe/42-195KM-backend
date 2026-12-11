@@ -1,3 +1,7 @@
+services:
+  running-record:
+    url: http://localhost:19021
+
 spring:
   application:
     name: userrecap-service
@@ -11,7 +15,3 @@ spring:
     jdbc:
       # Spring Batch 메타데이터 테이블 생성 (운영 설정과 동일)
       initialize-schema: always
-
-eureka:
-  client:
-    enabled: false

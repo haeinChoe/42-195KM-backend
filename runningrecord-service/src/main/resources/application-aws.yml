@@ -47,13 +47,6 @@ logging:
         orm:
           jpa: debug
 
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
-  instance:
-    non-secure-port: ${RUNNING_RECORD_SERVER}
-
 management:
   endpoint:
     health:

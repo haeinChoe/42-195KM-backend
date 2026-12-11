@@ -27,10 +27,3 @@ spring:
 
 slack:
   token: ${SLACK_BOT_TOKEN}
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
-  instance:
-    non-secure-port: ${ALERT_SERVER}

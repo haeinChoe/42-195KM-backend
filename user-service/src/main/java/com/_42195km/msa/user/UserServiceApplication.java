@@ -2,11 +2,9 @@ package com._42195km.msa.user;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 @SpringBootApplication(scanBasePackages = {"com._42195km.msa.common", "com._42195km.msa.user"})
-@EnableDiscoveryClient
 @EnableFeignClients
 public class UserServiceApplication {
 

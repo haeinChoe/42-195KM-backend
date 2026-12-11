@@ -43,10 +43,3 @@ spring:
           text:
             options:
               model: text-embedding-004
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_SERVER}
-  instance:
-    non-secure-port: ${CHATBOT_SERVER}
