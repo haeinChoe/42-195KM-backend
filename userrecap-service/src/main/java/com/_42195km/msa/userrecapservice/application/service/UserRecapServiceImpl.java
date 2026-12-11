@@ -8,6 +8,9 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com._42195km.msa.common.code.CommonServiceCode;
+import com._42195km.msa.common.exception.CustomBusinessException;
+import com._42195km.msa.userrecapservice.application.exception.UserRecapServiceCode;
 import com._42195km.msa.userrecapservice.domain.model.Recap;
 import com._42195km.msa.userrecapservice.domain.model.SummaryDetail;
 import com._42195km.msa.userrecapservice.domain.model.UserRunningStats;
@@ -20,6 +23,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class UserRecapServiceImpl implements UserRecapService {
 
+	private static final String MASTER_ROLE = "MASTER";
+
 	private final UserRecapRepository userRecapRepository;
 
 	@Override
@@ -28,6 +33,38 @@ public class UserRecapServiceImpl implements UserRecapService {
 		// 모든 통계 항목을 한 트랜잭션에서 교체한다. 하나라도 실패하면 전부 이전 결과로 남는다.
 		for (SummaryType summaryType : SummaryType.values()) {
 			replaceRecaps(summaryType, targetMonth, statsByUser);
+		}
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<Recap> getUserRecap(UUID requesterId, String requesterRole, UUID userId, String targetMonth) {
+		validateReadable(requesterId, requesterRole, userId);
+		String month = TargetMonth.validate(targetMonth);
+
+		List<Recap> recaps = userRecapRepository.findByUserIdAndTargetMonth(userId, month);
+		if (recaps.isEmpty()) {
+			throw CustomBusinessException.from(UserRecapServiceCode.USER_RECAP_NOT_FOUND);
+		}
+		return recaps;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<String> getRecapMonths(UUID requesterId, String requesterRole, UUID userId) {
+		validateReadable(requesterId, requesterRole, userId);
+		return userRecapRepository.findTargetMonthsByUserId(userId);
+	}
+
+	/**
+	 * 본인의 리캡이거나 MASTER만 읽을 수 있다.
+	 * 게이트웨이를 거치지 않아 X-User-Id가 없으면 requesterId가 null인데, 이것은 어느 사용자와도 같지 않으므로 거절된다.
+	 */
+	private void validateReadable(UUID requesterId, String requesterRole, UUID userId) {
+		boolean isMaster = requesterRole != null && MASTER_ROLE.equalsIgnoreCase(requesterRole.trim());
+		boolean isOwner = requesterId != null && requesterId.equals(userId);
+		if (!isMaster && !isOwner) {
+			throw CustomBusinessException.from(CommonServiceCode.FORBIDDEN);
 		}
 	}
 

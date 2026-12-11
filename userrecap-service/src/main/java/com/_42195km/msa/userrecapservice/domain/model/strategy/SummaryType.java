@@ -1,10 +1,12 @@
 package com._42195km.msa.userrecapservice.domain.model.strategy;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.ToDoubleFunction;
 
 import com._42195km.msa.userrecapservice.domain.model.UserRunningStats;
@@ -26,6 +28,11 @@ public enum SummaryType {
 		this.name = name;
 		this.metric = metric;
 		this.bestFirst = bestFirst;
+	}
+
+	/** 저장된 표시 이름으로 항목을 찾는다. 모르는 이름이면 비어 있다. */
+	public static Optional<SummaryType> fromName(String name) {
+		return Arrays.stream(values()).filter(type -> type.name.equals(name)).findFirst();
 	}
 
 	public double valueOf(UserRunningStats stats) {

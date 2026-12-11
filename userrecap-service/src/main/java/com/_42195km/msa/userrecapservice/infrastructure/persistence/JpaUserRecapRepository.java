@@ -1,5 +1,6 @@
 package com._42195km.msa.userrecapservice.infrastructure.persistence;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,4 +17,8 @@ public interface JpaUserRecapRepository extends JpaRepository<Recap, UUID>, User
 	@Modifying
 	@Query("delete from Recap r where r.targetMonth = :targetMonth and r.recapDetail.name = :name")
 	void deleteByMonthAndName(@Param("targetMonth") String targetMonth, @Param("name") String name);
+
+	@Override
+	@Query("select distinct r.targetMonth from Recap r where r.userId = :userId order by r.targetMonth desc")
+	List<String> findTargetMonthsByUserId(@Param("userId") UUID userId);
 }

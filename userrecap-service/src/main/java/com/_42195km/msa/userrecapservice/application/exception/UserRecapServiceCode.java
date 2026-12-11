@@ -1,0 +1,34 @@
+package com._42195km.msa.userrecapservice.application.exception;
+
+import org.springframework.http.HttpStatus;
+
+import com._42195km.msa.common.code.ServiceCode;
+
+import lombok.Getter;
+
+/** 리캡 API의 응답 코드. 코드 문자열과 메시지는 api-contract/openapi.yaml 과 같아야 한다. */
+@Getter
+public enum UserRecapServiceCode implements ServiceCode {
+	// 정상 흐름
+	RECAP_JOB_ACCEPTED("RECAP_JOB_ACCEPTED", "리캡 작업이 시작되었습니다.", HttpStatus.ACCEPTED),
+	RECAP_JOB_GET_SUCCESS("RECAP_JOB_GET_SUCCESS", "리캡 작업 정보를 가져왔습니다.", HttpStatus.OK),
+	USER_RECAP_GET_SUCCESS("USER_RECAP_GET_SUCCESS", "리캡을 가져왔습니다.", HttpStatus.OK),
+	USER_RECAP_MONTHS_GET_SUCCESS("USER_RECAP_MONTHS_GET_SUCCESS", "리캡이 있는 월 목록을 가져왔습니다.", HttpStatus.OK),
+
+	// 예외 흐름
+	INVALID_TARGET_MONTH("RECAP_INVALID_TARGET_MONTH", "targetMonth는 yyyy-MM 형식의 월이어야 합니다.", HttpStatus.BAD_REQUEST),
+	RECAP_JOB_ALREADY_RUNNING("RECAP_JOB_ALREADY_RUNNING", "해당 월의 리캡 작업이 이미 실행 중입니다.", HttpStatus.CONFLICT),
+	RECAP_JOB_EXECUTION_NOT_FOUND("RECAP_JOB_EXECUTION_NOT_FOUND", "존재하지 않는 리캡 작업입니다.", HttpStatus.NOT_FOUND),
+	USER_RECAP_NOT_FOUND("USER_RECAP_NOT_FOUND", "해당 월의 리캡이 없습니다.", HttpStatus.NOT_FOUND),
+	;
+
+	private final String code;
+	private final String message;
+	private final int status;
+
+	UserRecapServiceCode(String code, String message, HttpStatus status) {
+		this.code = code;
+		this.message = message;
+		this.status = status.value();
+	}
+}

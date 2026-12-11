@@ -11,8 +11,9 @@
   백엔드 코드를 바꾸지 않고, **백엔드가 실제로 하는 일**을 적는다 (이상한 동작도 `info.description`의 "Backend quirks"에 적어 둔다).
 
 범위는 회원가입, 로그인, 러닝 기록(생성/단건/목록/검색), 리캡이다. 경로는 게이트웨이 기준이다.
-리캡은 아직 컨트롤러가 없어서 `x-implemented: false`로 표시했고, 검증 스크립트는 이 operation들을 건너뛴다.
-구현을 시작하면 그 operation에서 `x-implemented: false`를 지우고, `check/check.py` 시나리오에 호출을 추가한다.
+리캡은 userrecap-service에 구현되어 있고 검증 대상이다. 아직 컨트롤러가 없는 operation을 계약에 먼저 적을 때는
+그 operation에 `x-implemented: false`를 붙이면 검증 스크립트가 건너뛴다. 구현하면 플래그를 지우고 `check/check.py`
+시나리오에 호출을 추가한다.
 
 ## 검증: 계약이 거짓말하지 않는지
 
@@ -29,11 +30,18 @@ pip install -r requirements.txt
 GATEWAY_URL=http://localhost:8080 python check.py
 
 # 게이트웨이 없이 서비스 포트로 직접 (401 케이스는 건너뜀)
-USER_URL=http://localhost:19003 AUTH_URL=http://localhost:19027 RUNNING_RECORD_URL=http://localhost:19021 python check.py
+USER_URL=http://localhost:19003 AUTH_URL=http://localhost:19027 RUNNING_RECORD_URL=http://localhost:19021 \
+  USER_RECAP_URL=http://localhost:19024 python check.py
 ```
 
-종료 코드 0이면 통과, 1이면 어긋난 응답이 있다는 뜻이다. 스택에는 user, auth, runningrecord 서비스와 (선택) 게이트웨이,
+직접 칠 때 리캡 서비스에는 토큰 대신 게이트웨이가 넣어 줄 `X-User-Id` / `X-User-Role` 헤더를 보낸다.
+
+종료 코드 0이면 통과, 1이면 어긋난 응답이 있다는 뜻이다. 스택에는 user, auth, runningrecord, userrecap 서비스와 (선택) 게이트웨이,
 그리고 이들이 쓰는 PostgreSQL, Redis, Kafka가 필요하다. 가입 때마다 새 username을 쓰므로 같은 DB에 여러 번 돌려도 된다.
+리캡 시나리오는 MASTER와 NORMAL 사용자를 가입시키고, 이번 달에 러닝 기록을 만든 뒤 작업을 시작(202)해 끝날 때까지 폴링하고
+(러닝 기록의 `createdAt`은 서버가 "지금"으로 정하므로 대상 월은 이번 달(UTC)이다), 리캡 조회, 같은 달 재실행(결과 교체),
+권한 오류(403), 없는 실행(404), 같은 달 동시 시작(409)을 확인한다. 409는 요청 4개를 동시에 보내 작업이 도는 동안 겹치게 하는
+방식이라 이론상 겹치지 않을 수 있어서 최대 3번 다시 시도한다.
 백엔드를 고치면서 응답이 바뀌면 이 검증이 실패하므로, 그때 계약을 같이 고친다 (PR에서 한 번에).
 
 ## 클라이언트 생성 (Orval)

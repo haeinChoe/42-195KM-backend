@@ -38,6 +38,8 @@ info:
     - `birth`는 `yyyy-MM-dd`이다. id는 UUID이다.
     - `Page`는 Spring의 `PageImpl`을 JSON으로 만든 것이다. `sort`는 **배열**이다(엔드포인트가 sort 파라미터를 받지 않으므로 여기서는 항상 `[]`).
     - `createdAt`(검색)은 **오프셋 없는** 로컬 date-time이며 `yyyy-MM-ddTHH:mm:ss` 형식이다.
+      리캡 응답의 시각 필드(`createTime`, `calculatedAt` 등)도 오프셋이 없는 `yyyy-MM-ddTHH:mm:ss[.SSSSSS]` 형식이다.
+      RFC 3339 `date-time`이 아니므로(오프셋이 필수) `format: date-time` 대신 `pattern`으로 적었다.
 
     ## 백엔드 특이사항 (문서화일 뿐 권장하지 않음)
     - 러닝 기록 생성은 `body.status`가 201인데 **HTTP 200**으로 응답한다.
@@ -47,10 +49,10 @@ info:
     - 회원가입: `birth`와 `phone`은 누락돼도 Bean Validation을 통과하지만 이후 500으로 실패하므로, 여기서는 필수로 둔다.
     - 회원가입 직후 로그인은 잠시 404가 될 수 있다. auth-service가 Kafka 이벤트로 사용자를 알게 되기 때문이다.
 
-    ## 리캡 (아직 구현되지 않음)
-    `x-implemented: false`로 표시된 operation은 **아직 컨트롤러가 없다**. userrecap-service의 `RecapJobScheduler`,
-    `PeriodicRecapJobConfig`, `UserRecapServiceImpl`, `Recap`, `SummaryDetail`, `SummaryType`을 바탕으로 컨트롤러가
-    따라갈 설계이다. 확인 스크립트는 이 플래그가 제거될 때까지 해당 operation을 건너뛴다.
+    ## 리캡
+    userrecap-service의 `RecapJobScheduler`, `PeriodicRecapJobConfig`, `UserRecapServiceImpl`, `Recap`, `SummaryDetail`,
+    `SummaryType`을 바탕으로 한 API이며, 컨트롤러(`RecapJobController`, `UserRecapController`)가 구현되어 있다.
+    (아직 컨트롤러가 없는 operation에는 `x-implemented: false`를 붙이면 확인 스크립트가 건너뛴다. 지금은 없다.)
 
     `recapJob`(Spring Batch)은 한 달(`targetMonth`, `yyyy-MM`)에 대해 두 step을 실행한다.
     1. `apiCallStep`이 runningrecord-service에서 그 달의 모든 러닝 기록을 읽어 사용자별로 메모리에서 합산한다.
@@ -61,7 +63,7 @@ info:
     기본값 `0 0 0 * * *`)는 매일 밤 어제가 속한 달에 대해 같은 일을 한다. 수동 실행은 고유한 `time` job 파라미터를 추가하므로
     같은 달을 몇 번이든 시작할 수 있다.
 
-    팀이 Notion에 적어 둔 원래 리캡 목록(만들어지지 않음)은 `GET /api/v1/app/userRecaps`,
+    팀이 Notion에 적어 둔 원래 리캡 목록(만들어지지 않았다)은 `GET /api/v1/app/userRecaps`,
     `GET /api/v1/app/userRecaps/search`, `DELETE /api/v1/app/userRecaps/{reportId}`(모두 MASTER)와
     `GET /api/v1/userRecaps/{userId}`(NORMAL)였다. 이 계약에 포함되는 것은 마지막 하나뿐이며(여기에 `/{userId}/months`와
     작업 엔드포인트 둘을 더했다), 나머지는 포함하지 않는다. MASTER도 같은 `/{userId}` 경로로 다른 사용자를 조회한다.
@@ -85,9 +87,9 @@ tags:
   - name: Running records
     description: 로그인한 모든 사용자.
   - name: Recap batch (admin)
-    description: 아직 구현되지 않음. 월간 리캡 작업을 시작하고 모니터링한다. MASTER 전용.
+    description: 월간 리캡 작업을 시작하고 모니터링한다. MASTER 전용.
   - name: User recap
-    description: 아직 구현되지 않음. 계산된 월간 리캡을 조회한다.
+    description: 계산된 월간 리캡을 조회한다.
 security:
   - bearerAuth: []
 paths:
@@ -296,10 +298,8 @@ paths:
     post:
       tags: [Recap batch (admin)]
       operationId: startRecapJob
-      x-implemented: false
       summary: 월간 리캡 작업 시작
       description: |
-        **아직 구현되지 않았다.**
         컨트롤러 메서드를 `@CheckPermission(roles = {"MASTER"})`로 보호한다.
         `targetMonth`에 대해 `recapJob`을 시작하고 즉시 **202 Accepted**로 응답한다. 작업은 오래 걸릴 수 있다
         (그 달의 모든 러닝 기록을 읽는다). 진행 상황은 `GET /api/v1/app/userRecaps/jobs/{jobExecutionId}`
@@ -308,8 +308,9 @@ paths:
         **이미 리캡이 있는 달을 실행하면 그 리캡이 교체된다.** 같은 `targetMonth`의 실행이 아직 진행 중이면
         두 실행이 서로를 덮어쓰지 않도록 요청을 409로 거부한다.
 
-        구현 메모: 작업은 비동기로 실행해야 한다(`TaskExecutor`를 쓰는 `JobLauncher`).
-        기본 launcher는 호출 스레드에서 작업을 실행하므로 요청을 막아 버린다.
+        구현 메모: 작업은 비동기로 실행한다(`TaskExecutor`를 쓰는 `JobLauncher`). 기본 launcher는 호출 스레드에서
+        작업을 실행하므로 요청을 막아 버린다. `Location`은 호스트 없는 경로이다(게이트웨이 기준으로 그대로 따라가면 된다).
+        본문이 잘못된 JSON이면 Spring 기본 400(`SpringErrorResponse`)이다.
       requestBody:
         required: true
         content:
@@ -330,11 +331,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/RecapJobAcceptedEnvelope'
         '400':
-          description: '`targetMonth`가 없거나 `yyyy-MM` 형식의 월이 아니다'
+          description: |
+            `targetMonth`가 없거나 `yyyy-MM` 형식의 월이 아니다(envelope, 코드 `RECAP_INVALID_TARGET_MONTH`).
+            본문이 잘못된 JSON이면 Spring 기본 오류 본문이다.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiErrorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -353,18 +356,18 @@ paths:
     get:
       tags: [Recap batch (admin)]
       operationId: getRecapJobExecution
-      x-implemented: false
       summary: 리캡 작업 실행 상태 조회
       description: |
-        **아직 구현되지 않았다.**
         컨트롤러 메서드를 `@CheckPermission(roles = {"MASTER"})`로 보호한다.
         Spring Batch가 기록한 `JobExecution` 하나와 그 `StepExecution`들을 반환한다. `status`가
         `COMPLETED`, `FAILED`, `STOPPED`, `ABANDONED` 중 하나가 될 때까지 폴링한다(그러면 `endTime`이 설정된다).
 
         step별 카운트: `apiCallStep`은 runningrecord-service에서 기록을 읽고(`readCount`) 메모리 내
         집계로 넘긴다(`writeCount`). `recapSaveStep`은 tasklet이므로 read/write 카운트는 0으로 유지되고
-        리캡이 저장되면 `commitCount`는 1이 될 것으로 기대한다. job 수준의 `readCount`, `writeCount`,
-        `skipCount`는 모든 step의 합이다.
+        리캡이 저장되면 `commitCount`는 1이다. job 수준의 `readCount`, `writeCount`,
+        `skipCount`는 모든 step의 합이다. 실행 중인 job의 `exitCode`는 `UNKNOWN`이고(`EXECUTING`은 step에만 있다),
+        step은 시작한 것만 나타난다(`apiCallStep`이 도는 동안에는 step이 하나뿐이다).
+        실패하면 `failureMessages`에는 저장된 `exitDescription`(스택 트레이스)의 첫 줄이 들어간다.
       parameters:
         - name: jobExecutionId
           in: path
@@ -383,10 +386,16 @@ paths:
                 $ref: '#/components/schemas/RecapJobExecutionEnvelope'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '400':
+          description: '`jobExecutionId`가 정수가 아니다 (Spring 기본 오류 본문)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpringErrorResponse'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: 이 id의 작업 실행이 없다
+          description: 이 id의 작업 실행이 없다(recapJob이 아닌 작업의 id 포함)
           content:
             application/json:
               schema:
@@ -399,10 +408,8 @@ paths:
     get:
       tags: [User recap]
       operationId: getUserRecap
-      x-implemented: false
       summary: 한 사용자의 월별 리캡 조회
       description: |
-        **아직 구현되지 않았다.**
         `userId`의 `targetMonth` 리캡이다. 통계(`MONTHLY_CUMULATIVE_DISTANCE`,
         `MONTHLY_AVERAGE_PACE`)마다 항목이 하나씩 있다. 사용자는 자신의 리캡만 읽을 수 있고 `MASTER`는 누구의 것이든 읽는다
         (작업 실행 결과를 확인할 때 이 경로를 쓴다). 그 외에는 403 `COM_011`이다(적용 방법은 위의 "리캡" 참고).
@@ -425,11 +432,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserRecapEnvelope'
         '400':
-          description: '`targetMonth`가 없거나 `yyyy-MM` 형식의 월이 아니다'
+          description: |
+            `targetMonth`가 없거나 `yyyy-MM` 형식의 월이 아니다(envelope, 코드 `RECAP_INVALID_TARGET_MONTH`).
+            `userId`가 UUID가 아니면 Spring 기본 오류 본문이다. 권한 검사가 먼저이므로 남의 리캡이면 403이다.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiErrorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -440,10 +449,8 @@ paths:
     get:
       tags: [User recap]
       operationId: listUserRecapMonths
-      x-implemented: false
       summary: 사용자의 리캡이 있는 월 목록
       description: |
-        **아직 구현되지 않았다.**
         `userId`의 리캡이 있는 월을 최신순으로 반환한다. 월 선택기를 채우는 데 쓴다. 없으면 빈 목록이다.
         접근 규칙은 `GET /api/v1/userRecaps/{userId}`와 같다. 본인의 리캡이거나 `MASTER`여야 하며, 아니면 403 `COM_011`이다.
       parameters:
@@ -460,6 +467,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RecapMonthsEnvelope'
+        '400':
+          description: '`userId`가 UUID가 아니다 (Spring 기본 오류 본문)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpringErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -977,7 +990,7 @@ components:
           type: integer
           format: int32
           enum: [200]
-    # ---------- 리캡 (아직 구현되지 않음) ----------
+    # ---------- 리캡 ----------
     StartRecapJobRequest:
       type: object
       additionalProperties: false
@@ -1063,11 +1076,11 @@ components:
           format: int64
         startTime:
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
           description: 'zone 오프셋 없는 서버 로컬 시간(예: `2026-12-01T00:00:03.120`)'
         endTime:
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
           description: step이 실행 중일 때는 없다
     RecapJobExecution:
       type: object
@@ -1100,19 +1113,19 @@ components:
           description: job이 실패했을 때의 오류 텍스트, 아니면 빈 값
         createTime:
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
           description: zone 오프셋 없는 서버 로컬 시간
         startTime:
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
           description: job이 시작되기 전에는 없다
         endTime:
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
           description: job이 실행 중일 때는 없다
         lastUpdated:
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
         readCount:
           type: integer
           format: int64
@@ -1175,7 +1188,7 @@ components:
           example: 2026-11
         calculatedAt:
           type: string
-          format: date-time
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?$'
           description: 이 행들이 기록된 시각, 즉 이를 교체한 마지막 실행의 시각(서버 로컬 시간, zone 오프셋 없음)
         summaries:
           type: array
