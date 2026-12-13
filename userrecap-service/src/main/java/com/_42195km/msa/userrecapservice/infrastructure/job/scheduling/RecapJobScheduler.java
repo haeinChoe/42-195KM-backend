@@ -46,6 +46,9 @@ public class RecapJobScheduler {
 			if (e.getCode() == UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING) {
 				// 수동 실행 등으로 같은 달이 이미 돌고 있다. 겹쳐 돌리지 않고 이번 자정 실행은 건너뛴다
 				log.warn("recapJob이 이미 실행 중이라 이번 예약 실행을 건너뜁니다: targetMonth={}", targetMonth);
+			} else if (e.getCode() == UserRecapServiceCode.RECAP_ALREADY_DELIVERED) {
+				// 그 달의 메일 발송이 이미 시작됐다. 다시 계산하면 받은 메일과 달라지므로 이번 자정 실행은 건너뛴다
+				log.warn("해당 월은 이미 발송이 시작되어 이번 예약 실행을 건너뜁니다: targetMonth={}", targetMonth);
 			} else {
 				log.error("recapJob 실행 실패: targetMonth={}", targetMonth, e);
 			}

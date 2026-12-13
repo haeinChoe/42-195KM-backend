@@ -16,6 +16,7 @@ import com._42195km.msa.userrecapservice.domain.model.SummaryDetail;
 import com._42195km.msa.userrecapservice.domain.model.UserRunningStats;
 import com._42195km.msa.userrecapservice.domain.model.strategy.SummaryType;
 import com._42195km.msa.userrecapservice.domain.repository.RecapBatchWriter;
+import com._42195km.msa.userrecapservice.domain.repository.RecapPublicationWriter;
 import com._42195km.msa.userrecapservice.domain.repository.UserRecapRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -28,14 +29,20 @@ public class UserRecapServiceImpl implements UserRecapService {
 
 	private final UserRecapRepository userRecapRepository;
 	private final RecapBatchWriter recapBatchWriter;
+	private final RecapPublicationWriter recapPublicationWriter;
 
 	@Override
 	@Transactional
 	public void createMonthlyRecap(String targetMonth, Map<UUID, UserRunningStats> statsByUser) {
-		// 모든 통계 항목을 한 트랜잭션에서 교체한다. 하나라도 실패하면 전부 이전 결과로 남는다.
+		// 모든 통계 항목과 발송 대기열(outbox)을 한 트랜잭션에서 교체한다. 하나라도 실패하면 전부 이전 결과로 남는다.
+		// 발송이 시작된 달이면 여기서 막는다. 리캡을 지우고 쓰기 전에 발행 행을 먼저 잠가야, 발송 쪽이 상태를 바꾸는 중에
+		// 리캡을 덮어쓰는 일이 없고, 막힐 때 쓸데없이 계산한 일도 없다.
+		recapPublicationWriter.lockForRecalculation(targetMonth);
 		for (SummaryType summaryType : SummaryType.values()) {
 			replaceRecaps(summaryType, targetMonth, statsByUser);
 		}
+		// 저장된 리캡에서 사용자를 뽑으므로 리캡을 모두 저장한 뒤에 만든다
+		recapPublicationWriter.replaceOutbox(targetMonth);
 	}
 
 	@Override

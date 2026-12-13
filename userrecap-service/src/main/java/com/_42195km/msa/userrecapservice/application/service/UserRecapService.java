@@ -8,7 +8,11 @@ import com._42195km.msa.userrecapservice.domain.model.Recap;
 import com._42195km.msa.userrecapservice.domain.model.UserRunningStats;
 
 public interface UserRecapService {
-	/** 해당 달의 모든 통계를 계산해 이전 결과와 교체한다. 전부 성공하거나 전부 실패한다. */
+	/**
+	 * 해당 달의 모든 통계를 계산해 이전 결과와 교체하고, 그 달의 발송 대기열(outbox)도 함께 다시 만든다.
+	 * 전부 성공하거나 전부 실패한다. 이미 발송이 시작된 달이면(DELIVERING, COMPLETED) 아무것도 바꾸지 않고
+	 * 409 비즈니스 예외(RECAP_ALREADY_DELIVERED)를 던진다.
+	 */
 	void createMonthlyRecap(String targetMonth, Map<UUID, UserRunningStats> statsByUser);
 
 	/**

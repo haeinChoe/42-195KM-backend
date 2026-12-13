@@ -371,7 +371,10 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: 같은 `targetMonth`의 작업이 이미 실행 중이다
+          description: |
+            같은 `targetMonth`의 작업이 이미 실행 중이다(`RECAP_JOB_ALREADY_RUNNING`).
+            또는 그 달의 리캡 메일 발송이 이미 시작되어 다시 계산할 수 없다(`RECAP_ALREADY_DELIVERED`,
+            메시지 "해당 월은 이미 발송이 시작되어 다시 계산할 수 없습니다.").
           content:
             application/json:
               schema:

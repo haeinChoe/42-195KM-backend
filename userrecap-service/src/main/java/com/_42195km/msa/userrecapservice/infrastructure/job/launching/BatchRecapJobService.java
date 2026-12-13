@@ -26,6 +26,9 @@ import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo.S
 import com._42195km.msa.userrecapservice.application.exception.UserRecapServiceCode;
 import com._42195km.msa.userrecapservice.application.service.RecapJobService;
 import com._42195km.msa.userrecapservice.application.service.TargetMonth;
+import com._42195km.msa.userrecapservice.domain.model.PublicationStatus;
+import com._42195km.msa.userrecapservice.domain.model.RecapPublication;
+import com._42195km.msa.userrecapservice.domain.repository.RecapPublicationRepository;
 
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -51,10 +54,13 @@ public class BatchRecapJobService implements RecapJobService {
 	private final JobExplorer jobExplorer;
 	private final ThreadPoolTaskExecutor executor;
 	private final JobLauncher asyncJobLauncher;
+	private final RecapPublicationRepository publicationRepository;
 
-	public BatchRecapJobService(Job recapJob, JobRepository jobRepository, JobExplorer jobExplorer) throws Exception {
+	public BatchRecapJobService(Job recapJob, JobRepository jobRepository, JobExplorer jobExplorer,
+		RecapPublicationRepository publicationRepository) throws Exception {
 		this.recapJob = recapJob;
 		this.jobExplorer = jobExplorer;
+		this.publicationRepository = publicationRepository;
 
 		// 월간 작업은 드물고 무거우므로 동시에 2개까지만 돌린다. 넘치면 대기열(STARTING)에서 순서를 기다린다.
 		this.executor = new ThreadPoolTaskExecutor();
@@ -90,6 +96,11 @@ public class BatchRecapJobService implements RecapJobService {
 		if (isRunning(month)) {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
 		}
+		// 발송이 시작된 달을 다시 계산하면 사용자가 받은 메일과 저장된 리캡이 달라지므로 작업을 만들기 전에 거절한다.
+		// 이 확인은 잠그지 않고 읽기만 하므로 바로 뒤에 상태가 바뀔 수 있다. 그 경우는 저장 단계가 행을 잠그고 다시 막는다
+		if (isDeliveryStarted(month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_ALREADY_DELIVERED);
+		}
 
 		// 스케줄러와 같은 방식으로 time 파라미터를 더해, 같은 달도 몇 번이든 새 실행으로 시작할 수 있다
 		JobParameters parameters = new JobParametersBuilder()
@@ -117,6 +128,13 @@ public class BatchRecapJobService implements RecapJobService {
 	private boolean isRunning(String month) {
 		return jobExplorer.findRunningJobExecutions(JOB_NAME).stream()
 			.anyMatch(e -> month.equals(e.getJobParameters().getString(TARGET_MONTH)));
+	}
+
+	private boolean isDeliveryStarted(String month) {
+		return publicationRepository.findByTargetMonth(month)
+			.map(RecapPublication::getStatus)
+			.map(PublicationStatus::isDeliveryStarted)
+			.orElse(false);
 	}
 
 	@Override

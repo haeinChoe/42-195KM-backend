@@ -18,6 +18,7 @@ public enum UserRecapServiceCode implements ServiceCode {
 	// 예외 흐름
 	INVALID_TARGET_MONTH("RECAP_INVALID_TARGET_MONTH", "targetMonth는 yyyy-MM 형식의 월이어야 합니다.", HttpStatus.BAD_REQUEST),
 	RECAP_JOB_ALREADY_RUNNING("RECAP_JOB_ALREADY_RUNNING", "해당 월의 리캡 작업이 이미 실행 중입니다.", HttpStatus.CONFLICT),
+	RECAP_ALREADY_DELIVERED("RECAP_ALREADY_DELIVERED", "해당 월은 이미 발송이 시작되어 다시 계산할 수 없습니다.", HttpStatus.CONFLICT),
 	RECAP_JOB_EXECUTION_NOT_FOUND("RECAP_JOB_EXECUTION_NOT_FOUND", "존재하지 않는 리캡 작업입니다.", HttpStatus.NOT_FOUND),
 	USER_RECAP_NOT_FOUND("USER_RECAP_NOT_FOUND", "해당 월의 리캡이 없습니다.", HttpStatus.NOT_FOUND),
 	;
