@@ -23,22 +23,32 @@ import com._42195km.msa.userrecapservice.application.service.client.RunningRecor
 import com._42195km.msa.userrecapservice.infrastructure.job.batch.RunningRecordApiReader;
 import com._42195km.msa.userrecapservice.infrastructure.job.batch.RunningStatsStore;
 
+import lombok.extern.slf4j.Slf4j;
+
 /**
  * 월간 리캡 잡: 러닝 기록 조회(chunk) → 통계 계산·저장(한 트랜잭션)
  * JobRepository 등 배치 기반 빈은 Spring Boot 자동 설정을 사용한다.
  */
 @Configuration
+@Slf4j
 public class PeriodicRecapJobConfig {
+
+	/** 잡 이름. 실행 중 확인, 죽은 실행 정리가 이 이름으로 실행 기록을 찾는다 */
+	public static final String JOB_NAME = "recapJob";
 
 	private static final int CHUNK_SIZE = 500;
 
 	@Bean
 	public Job recapJob(JobRepository jobRepository, Step apiCallStep, Step recapSaveStep,
 		RunningStatsStore statsStore) {
-		return new JobBuilder("recapJob", jobRepository)
+		return new JobBuilder(JOB_NAME, jobRepository)
 			.listener(new JobExecutionListener() {
 				@Override
 				public void afterJob(JobExecution jobExecution) {
+					// 스케줄러도 비동기로 시작하게 되면서 호출한 쪽에서 종료 결과를 볼 수 없다. 끝나는 시점에 여기서 남긴다
+					log.info("recapJob 종료: targetMonth={}, jobExecutionId={}, status={}",
+						jobExecution.getJobParameters().getString("targetMonth"), jobExecution.getId(),
+						jobExecution.getStatus());
 					// 성공하든 실패하든 메모리에 모아 둔 데이터를 비운다
 					statsStore.clear(jobExecution.getId());
 				}

@@ -37,7 +37,8 @@ import lombok.extern.slf4j.Slf4j;
  * 그래서 이 클래스가 전용 스레드 풀을 쓰는 TaskExecutorJobLauncher를 따로 가진다.
  * 이 launcher와 풀은 빈으로 등록하지 않는다. 등록하면 기본 JobLauncher와 타입이 겹쳐 스케줄러의 주입이 모호해지고,
  * Executor 빈이 생기면 Spring Boot의 기본 applicationTaskExecutor도 사라지기 때문이다.
- * 스케줄러(RecapJobScheduler)는 기존 JobLauncher를 그대로 쓰므로 동작이 바뀌지 않는다.</p>
+ * 스케줄러(RecapJobScheduler)도 JobLauncher를 직접 쓰지 않고 이 서비스의 start()로 시작한다. 그래야 수동 실행과 예약 실행이
+ * 같은 락, 같은 "실행 중" 확인을 거친다.</p>
  */
 @Slf4j
 @Service
