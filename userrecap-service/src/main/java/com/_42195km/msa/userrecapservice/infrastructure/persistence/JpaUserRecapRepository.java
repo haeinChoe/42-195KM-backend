@@ -15,8 +15,8 @@ public interface JpaUserRecapRepository extends JpaRepository<Recap, UUID>, User
 
 	@Override
 	@Modifying
-	@Query("delete from Recap r where r.targetMonth = :targetMonth and r.recapDetail.name = :name")
-	void deleteByMonthAndName(@Param("targetMonth") String targetMonth, @Param("name") String name);
+	@Query("delete from Recap r where r.targetMonth = :targetMonth")
+	void deleteByMonth(@Param("targetMonth") String targetMonth);
 
 	@Override
 	@Query("select distinct r.targetMonth from Recap r where r.userId = :userId order by r.targetMonth desc")

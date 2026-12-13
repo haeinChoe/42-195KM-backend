@@ -8,7 +8,8 @@ import com._42195km.msa.userrecapservice.domain.model.Recap;
 public interface UserRecapRepository {
 	<S extends Recap> List<S> saveAll(Iterable<S> recaps);
 
-	void deleteByMonthAndName(String targetMonth, String name);
+	/** 그 달의 결과를 통계 항목과 관계없이 모두 지운다 (다른 달은 그대로) */
+	void deleteByMonth(String targetMonth);
 
 	/** 한 사용자의 한 달 결과 (통계 항목마다 한 행) */
 	List<Recap> findByUserIdAndTargetMonth(UUID userId, String targetMonth);

@@ -38,8 +38,11 @@ public class UserRecapServiceImpl implements UserRecapService {
 		// 발송이 시작된 달이면 여기서 막는다. 리캡을 지우고 쓰기 전에 발행 행을 먼저 잠가야, 발송 쪽이 상태를 바꾸는 중에
 		// 리캡을 덮어쓰는 일이 없고, 막힐 때 쓸데없이 계산한 일도 없다.
 		recapPublicationWriter.lockForRecalculation(targetMonth);
+		// 같은 달을 다시 계산하면 이전 결과를 교체한다. p_recap에는 월이 맨 앞인 인덱스가 없어 삭제할 때마다 테이블 전체를
+		// 읽으므로, 통계 항목마다 지우지 않고 그 달을 한 번에 지운다 (항목이 없어진 경우 남은 옛 행도 함께 정리된다)
+		userRecapRepository.deleteByMonth(targetMonth);
 		for (SummaryType summaryType : SummaryType.values()) {
-			replaceRecaps(summaryType, targetMonth, statsByUser);
+			saveRecaps(summaryType, targetMonth, statsByUser);
 		}
 		// 저장된 리캡에서 사용자를 뽑으므로 리캡을 모두 저장한 뒤에 만든다
 		recapPublicationWriter.replaceOutbox(targetMonth);
@@ -77,7 +80,7 @@ public class UserRecapServiceImpl implements UserRecapService {
 		}
 	}
 
-	private void replaceRecaps(SummaryType summaryType, String targetMonth,
+	private void saveRecaps(SummaryType summaryType, String targetMonth,
 		Map<UUID, UserRunningStats> statsByUser) {
 
 		Map<UUID, Double> valueByUser = statsByUser.entrySet().stream()
@@ -95,8 +98,6 @@ public class UserRecapServiceImpl implements UserRecapService {
 				SummaryDetail.of(summaryType, e.getValue(), average, percentiles.get(e.getValue()))))
 			.toList();
 
-		// 같은 달을 다시 계산하면 이전 결과를 교체한다
-		userRecapRepository.deleteByMonthAndName(targetMonth, summaryType.getName());
 		// 한 줄씩 INSERT하면 10만 건에 15초 넘게 걸리고 엔티티 10만 개가 메모리에 쌓인다. JDBC 배치로 나눠 저장한다
 		// (같은 트랜잭션 안이므로 중간에 실패하면 삭제와 저장이 모두 롤백된다)
 		recapBatchWriter.saveAllInBatches(recaps);
