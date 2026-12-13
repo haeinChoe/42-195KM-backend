@@ -16,7 +16,15 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
-    show-sql: true
+    # 기본은 끈다. 10만 건 저장 시 SQL 10만 줄이 출력돼 느려지고 로그가 묻힌다.
+    # 디버깅에서 SQL이 필요하면 재배포 없이 환경 변수 SPRING_JPA_SHOW_SQL=true 로 켠다.
+    show-sql: false
+    properties:
+      hibernate:
+        # INSERT를 500건씩 묶어 한 번에 보낸다 (RecapBatchWriterImpl이 같은 값 간격으로 flush/clear 한다).
+        # 이 값은 필수다: 없으면 서버가 뜨지 않는다. src/test/resources/application.yml에도 같은 값을 둔다.
+        jdbc:
+          batch_size: 500
   batch:
     job:
       # 앱 시작 시에는 실행하지 않는다. 스케줄러가 targetMonth를 넣어 실행한다

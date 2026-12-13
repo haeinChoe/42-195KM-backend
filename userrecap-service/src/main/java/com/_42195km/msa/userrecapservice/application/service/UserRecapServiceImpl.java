@@ -15,6 +15,7 @@ import com._42195km.msa.userrecapservice.domain.model.Recap;
 import com._42195km.msa.userrecapservice.domain.model.SummaryDetail;
 import com._42195km.msa.userrecapservice.domain.model.UserRunningStats;
 import com._42195km.msa.userrecapservice.domain.model.strategy.SummaryType;
+import com._42195km.msa.userrecapservice.domain.repository.RecapBatchWriter;
 import com._42195km.msa.userrecapservice.domain.repository.UserRecapRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class UserRecapServiceImpl implements UserRecapService {
 	private static final String MASTER_ROLE = "MASTER";
 
 	private final UserRecapRepository userRecapRepository;
+	private final RecapBatchWriter recapBatchWriter;
 
 	@Override
 	@Transactional
@@ -88,6 +90,8 @@ public class UserRecapServiceImpl implements UserRecapService {
 
 		// 같은 달을 다시 계산하면 이전 결과를 교체한다
 		userRecapRepository.deleteByMonthAndName(targetMonth, summaryType.getName());
-		userRecapRepository.saveAll(recaps);
+		// 한 줄씩 INSERT하면 10만 건에 15초 넘게 걸리고 엔티티 10만 개가 메모리에 쌓인다. JDBC 배치로 나눠 저장한다
+		// (같은 트랜잭션 안이므로 중간에 실패하면 삭제와 저장이 모두 롤백된다)
+		recapBatchWriter.saveAllInBatches(recaps);
 	}
 }
