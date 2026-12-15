@@ -8,6 +8,13 @@ ext {
     springCloudVersion = "2024.0.1"
     // Spring Boot 3.4.4의 기본값(1.20.6)은 Docker 29에 접속하지 못한다
     set('testcontainers.version', '1.21.4')
+    // AWS SDK for Java v2. Spring Boot 3.4.4는 이 라이브러리의 버전을 관리하지 않으므로 BOM으로 직접 고정한다
+    awsSdkVersion = "2.60.4"
+    // AWS SDK 2.60.4의 기본 HTTP 클라이언트(apache5-client)는 httpclient5 5.6.4 / httpcore5 5.4.3으로 빌드됐는데,
+    // Spring Boot 3.4.4가 관리하는 값(5.4.2 / 5.3.3)이 더 낮아 그대로 두면 다운그레이드된다.
+    // 이 서비스에서 httpclient5를 쓰는 것은 AWS SDK뿐이므로(dependencyInsight로 확인) SDK가 요구하는 값으로 올린다
+    set('httpclient5.version', '5.6.4')
+    set('httpcore5.version', '5.4.3')
 }
 
 group = 'com._42-195KM.msa'
@@ -34,6 +41,12 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.cloud:spring-cloud-starter-openfeign'
+    // 리캡 HTML 파일을 S3에 올린다. 동기 클라이언트만 쓰므로 비동기용 netty 구현은 뺀다 (이미지 크기와 의존성 충돌 방지)
+    implementation('software.amazon.awssdk:s3') {
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
+    // 리캡 HTML 템플릿 렌더링. spring-boot-starter-thymeleaf가 아니라 코어만 쓴다 (RecapHtmlRenderer 주석 참고)
+    implementation 'org.thymeleaf:thymeleaf'
     compileOnly 'org.projectlombok:lombok'
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
     runtimeOnly 'org.postgresql:postgresql'
@@ -43,6 +56,8 @@ dependencies {
     // H2 대신 운영과 같은 PostgreSQL을 컨테이너로 띄워 테스트한다 (Docker 필요)
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:postgresql'
+    // S3 테스트 에뮬레이터(Floci). 이미지 태그는 테스트에서 고정한다
+    testImplementation 'io.floci:testcontainers-floci-aws:2.18.0'
     testImplementation 'org.springframework.batch:spring-batch-test'
     // 오류 응답 테스트(ErrorEnvelopeTest)가 컨트롤러 파라미터 제약 조건(@Min 등)을 쓴다
     testImplementation 'org.springframework.boot:spring-boot-starter-validation'
@@ -53,6 +68,7 @@ dependencies {
 dependencyManagement {
     imports {
         mavenBom "org.springframework.cloud:spring-cloud-dependencies:$springCloudVersion"
+        mavenBom "software.amazon.awssdk:bom:$awsSdkVersion"
     }
 }
 

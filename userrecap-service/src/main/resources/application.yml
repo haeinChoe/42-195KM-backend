@@ -33,6 +33,24 @@ spring:
       # Spring Batch 메타데이터 테이블 생성
       initialize-schema: always
 
+recap:
+  file:
+    # 파티션 수(동시에 파일을 올리는 워커 수). 워커는 S3 업로드 중 DB 연결을 잡지 않고 읽기·표시 때만 짧게 쓰므로
+    # DB 커넥션 풀(기본 10)에 직접 묶이지 않는다(그래도 풀보다 크게 두면 읽기·표시가 서로 기다릴 수 있다)
+    grid-size: ${RECAP_FILE_GRID_SIZE:4}
+    # 한 묶음으로 읽고(리캡 조회 쿼리 1번), 올리고, 표시(UPDATE 1번)하는 사용자 수
+    chunk-size: ${RECAP_FILE_CHUNK_SIZE:100}
+    s3:
+      # 비어 있으면 리캡 파일 작업이 시작 단계에서 실패한다(서버 기동은 막지 않는다)
+      bucket: ${RECAP_FILE_BUCKET:}
+      region: ${RECAP_FILE_S3_REGION:ap-northeast-2}
+      # 로컬 에뮬레이터(Floci)를 쓸 때만: RECAP_FILE_S3_ENDPOINT=http://localhost:4566, RECAP_FILE_S3_PATH_STYLE=true,
+      # RECAP_FILE_S3_ACCESS_KEY/SECRET_KEY에는 아무 값(예: test)
+      endpoint: ${RECAP_FILE_S3_ENDPOINT:}
+      path-style-access: ${RECAP_FILE_S3_PATH_STYLE:false}
+      access-key: ${RECAP_FILE_S3_ACCESS_KEY:}
+      secret-key: ${RECAP_FILE_S3_SECRET_KEY:}
+
 server:
   port:
     19024

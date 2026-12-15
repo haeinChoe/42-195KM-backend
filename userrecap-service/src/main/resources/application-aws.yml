@@ -30,6 +30,21 @@ spring:
       # Spring Batch 메타데이터 테이블 생성
       initialize-schema: always
 
+recap:
+  file:
+    grid-size: ${RECAP_FILE_GRID_SIZE:4}
+    chunk-size: ${RECAP_FILE_CHUNK_SIZE:100}
+    s3:
+      # 비어 있으면 리캡 파일 작업이 시작 단계에서 실패한다(서버 기동은 막지 않는다)
+      bucket: ${RECAP_FILE_BUCKET:}
+      region: ${RECAP_FILE_S3_REGION:ap-northeast-2}
+      # AWS에서는 endpoint와 정적 키를 두지 않는다. 자격 증명은 기본 체인(ECS 태스크 역할)에서 가져온다.
+      # (infra의 floci 워크스페이스처럼 에뮬레이터를 쓸 때만 RECAP_FILE_S3_ENDPOINT, RECAP_FILE_S3_PATH_STYLE 등을 환경 변수로 준다)
+      endpoint: ${RECAP_FILE_S3_ENDPOINT:}
+      path-style-access: ${RECAP_FILE_S3_PATH_STYLE:false}
+      access-key: ${RECAP_FILE_S3_ACCESS_KEY:}
+      secret-key: ${RECAP_FILE_S3_SECRET_KEY:}
+
 server:
   port:
     19024
