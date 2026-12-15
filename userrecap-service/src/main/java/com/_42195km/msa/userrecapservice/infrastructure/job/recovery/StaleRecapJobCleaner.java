@@ -15,6 +15,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 import com._42195km.msa.userrecapservice.infrastructure.job.config.PeriodicRecapJobConfig;
+import com._42195km.msa.userrecapservice.infrastructure.job.config.RecapDeliveryJobConfig;
 import com._42195km.msa.userrecapservice.infrastructure.job.config.RecapFileJobConfig;
 
 import lombok.RequiredArgsConstructor;
@@ -48,7 +49,11 @@ import lombok.extern.slf4j.Slf4j;
 public class StaleRecapJobCleaner {
 
 	/** 정리할 잡 이름들. 새 잡을 추가하면 여기에 넣는다 */
-	private static final List<String> JOB_NAMES = List.of(PeriodicRecapJobConfig.JOB_NAME, RecapFileJobConfig.JOB_NAME);
+	private static final List<String> JOB_NAMES = List.of(
+		PeriodicRecapJobConfig.JOB_NAME,
+		RecapFileJobConfig.JOB_NAME,
+		RecapDeliveryJobConfig.JOB_NAME
+	);
 
 	private final JobExplorer jobExplorer;
 	private final JobRepository jobRepository;

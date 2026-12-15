@@ -45,6 +45,10 @@ dependencies {
     implementation('software.amazon.awssdk:s3') {
         exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
     }
+    // 리캡 메일 발송에 AWS SES v2 동기 클라이언트만 사용한다
+    implementation('software.amazon.awssdk:sesv2') {
+        exclude group: 'software.amazon.awssdk', module: 'netty-nio-client'
+    }
     // 리캡 HTML 템플릿 렌더링. spring-boot-starter-thymeleaf가 아니라 코어만 쓴다 (RecapHtmlRenderer 주석 참고)
     implementation 'org.thymeleaf:thymeleaf'
     compileOnly 'org.projectlombok:lombok'

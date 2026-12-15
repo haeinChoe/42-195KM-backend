@@ -1,6 +1,8 @@
 services:
   running-record:
     url: http://localhost:19021
+  user:
+    url: http://localhost:19003
 
 spring:
   application:

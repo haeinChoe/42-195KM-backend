@@ -3,6 +3,11 @@ package com._42195km.msa.userrecapservice.application.service;
 import java.net.URI;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +21,7 @@ import com._42195km.msa.userrecapservice.domain.repository.RecapFilePresigner;
 import com._42195km.msa.userrecapservice.domain.repository.RecapLinkRepository;
 import com._42195km.msa.userrecapservice.infrastructure.file.RecapFileProperties;
 
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -32,6 +38,7 @@ public class RecapLinkService {
 	private final RecapFilePresigner filePresigner;
 	private final RecapFileProperties properties;
 	private final Clock clock;
+	private final EntityManager entityManager;
 
 	/**
 	 * 발송 대상에 대한 새 불투명 토큰을 발급해 해시만 DB에 저장하고, 메일에 넣을 원문 토큰을 돌려준다.
@@ -51,6 +58,41 @@ public class RecapLinkService {
 		);
 		linkRepository.save(link);
 		return rawToken;
+	}
+
+	/**
+	 * 한 청크(묶음)의 발송 대상들에게 메일 발송 전 새 토큰을 한 번에 발급한다.
+	 * getReference를 써서 outbox 행을 추가 SELECT하지 않고 FK만 연결한다.
+	 *
+	 * @return outboxId -> 원문 토큰 맵
+	 */
+	@Transactional
+	public Map<Long, String> issueBatch(List<LinkIssueTarget> targets, String targetMonth) {
+		if (targets.isEmpty()) {
+			return Map.of();
+		}
+		LocalDateTime now = LocalDateTime.now(clock);
+		LocalDateTime expiresAt = now.plus(properties.linkTtl());
+		Map<Long, String> tokensByOutboxId = new LinkedHashMap<>(targets.size());
+		List<RecapLink> links = new ArrayList<>(targets.size());
+		for (LinkIssueTarget target : targets) {
+			String rawToken = RecapLinkToken.generate();
+			RecapDeliveryOutbox outboxRef = entityManager.getReference(RecapDeliveryOutbox.class, target.outboxId());
+			links.add(RecapLink.issue(
+				RecapLinkToken.sha256Hex(rawToken),
+				outboxRef,
+				targetMonth,
+				target.userId(),
+				now,
+				expiresAt
+			));
+			tokensByOutboxId.put(target.outboxId(), rawToken);
+		}
+		linkRepository.saveAll(links);
+		return tokensByOutboxId;
+	}
+
+	public record LinkIssueTarget(long outboxId, UUID userId) {
 	}
 
 	/**

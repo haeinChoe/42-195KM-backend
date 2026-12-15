@@ -166,6 +166,31 @@ class StaleRecapJobCleanerTest {
 				e -> assertThat(e.getCode()).isEqualTo(UserRecapServiceCode.RECAP_NOT_CALCULATED));
 	}
 
+	@Test
+	@DisplayName("죽은 서버가 남긴 recapDeliveryJob 실행도 FAILED로 정리돼, 그 달의 발송 작업 시작을 더는 막지 않는다")
+	void startedDeliveryJobExecutionLeftByDeadServerIsCleanedUp() throws Exception {
+		JobExecution dead = jobRepository.createJobExecution("recapDeliveryJob", parameters(MONTH));
+		dead.setStatus(BatchStatus.STARTED);
+		dead.setStartTime(LocalDateTime.now().minusMinutes(5));
+		jobRepository.update(dead);
+		StepExecution manager = startedStep(dead, "recapDeliverySendStep", BatchStatus.STARTED);
+		StepExecution worker0 = startedStep(dead, "recapDeliveryWorkerStep:partition0", BatchStatus.STARTED);
+
+		assertThatThrownBy(() -> recapJobService.startDeliveryJob(MONTH, false))
+			.isInstanceOfSatisfying(CustomBusinessException.class,
+				e -> assertThat(e.getCode()).isEqualTo(UserRecapServiceCode.RECAP_DELIVERY_JOB_ALREADY_RUNNING));
+
+		publishApplicationReady();
+
+		JobExecution cleaned = jobExplorer.getJobExecution(dead.getId());
+		assertThat(cleaned.getStatus()).isEqualTo(BatchStatus.FAILED);
+		assertThat(statusOf(cleaned, manager)).isEqualTo(BatchStatus.FAILED);
+		assertThat(statusOf(cleaned, worker0)).isEqualTo(BatchStatus.FAILED);
+		assertThatThrownBy(() -> recapJobService.startDeliveryJob(MONTH, false))
+			.isInstanceOfSatisfying(CustomBusinessException.class,
+				e -> assertThat(e.getCode()).isEqualTo(UserRecapServiceCode.RECAP_NOT_CALCULATED));
+	}
+
 	private StepExecution startedStep(JobExecution execution, String name, BatchStatus status) {
 		StepExecution step = new StepExecution(name, execution);
 		step.setStatus(status);

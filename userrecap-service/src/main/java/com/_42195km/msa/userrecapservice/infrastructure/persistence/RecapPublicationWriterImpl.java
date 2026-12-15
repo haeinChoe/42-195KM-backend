@@ -8,9 +8,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com._42195km.msa.common.exception.CustomBusinessException;
 import com._42195km.msa.userrecapservice.application.exception.UserRecapServiceCode;
+import com._42195km.msa.userrecapservice.application.service.RecapDeliveryJobGuard;
 import com._42195km.msa.userrecapservice.domain.model.DeliveryStatus;
 import com._42195km.msa.userrecapservice.domain.model.PublicationStatus;
 import com._42195km.msa.userrecapservice.domain.model.RecapPublication;
+import com._42195km.msa.userrecapservice.domain.repository.RecapDeliveryTargetRepository;
 import com._42195km.msa.userrecapservice.domain.repository.RecapFileTargetRepository;
 import com._42195km.msa.userrecapservice.domain.repository.RecapPublicationWriter;
 
@@ -28,6 +30,7 @@ public class RecapPublicationWriterImpl implements RecapPublicationWriter {
 	private final JpaRecapPublicationRepository publicationRepository;
 	private final JpaRecapDeliveryOutboxRepository outboxRepository;
 	private final RecapFileTargetRepository fileTargetRepository;
+	private final RecapDeliveryTargetRepository deliveryTargetRepository;
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -72,6 +75,31 @@ public class RecapPublicationWriterImpl implements RecapPublicationWriter {
 				+ "FILES_READY로 바꾸지 않았습니다 (처리 도중 재계산되었거나 일부 사용자의 리캡이 없을 수 있습니다): " + targetMonth);
 		}
 		publication.markFilesReady(LocalDateTime.now());
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public long startDelivery(String targetMonth) {
+		RecapPublication publication = RecapDeliveryJobGuard.requireDeliverable(
+			publicationRepository.findByTargetMonthForUpdate(targetMonth));
+		if (publication.getStatus() == PublicationStatus.FILES_READY) {
+			publication.markDelivering(LocalDateTime.now());
+		}
+		return publication.getId();
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void completeDelivery(String targetMonth) {
+		RecapPublication publication = RecapDeliveryJobGuard.requireDeliverable(
+			publicationRepository.findByTargetMonthForUpdate(targetMonth));
+		long pending = deliveryTargetRepository.countByStatus(publication.getId(), DeliveryStatus.PENDING);
+		long failed = deliveryTargetRepository.countByStatus(publication.getId(), DeliveryStatus.FAILED);
+		if (pending > 0 || failed > 0) {
+			throw new IllegalStateException("발송 완료되지 않은 대상이 남아 있어 DELIVERING 상태를 유지합니다 "
+				+ "(targetMonth=" + targetMonth + ", pending=" + pending + ", failed=" + failed + ")");
+		}
+		publication.markCompleted(LocalDateTime.now());
 	}
 
 	/** 행을 만들고(없으면) 잠근 뒤, 발송이 시작된 달이면 거절한다. 거절하면 호출한 트랜잭션이 롤백된다 */

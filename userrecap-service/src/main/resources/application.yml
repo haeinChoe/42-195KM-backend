@@ -1,6 +1,8 @@
 services:
   running-record:
     url: http://localhost:${RUNNING_RECORD_SERVER:19021}
+  user:
+    url: http://localhost:${USER_SERVER:19003}
 
 spring:
   application:
@@ -55,6 +57,23 @@ recap:
       path-style-access: ${RECAP_FILE_S3_PATH_STYLE:false}
       access-key: ${RECAP_FILE_S3_ACCESS_KEY:}
       secret-key: ${RECAP_FILE_S3_SECRET_KEY:}
+  delivery:
+    # 발송 파티션 워커 수. 발송은 공유 속도 제한기(rate-limit-per-second)로 속도를 맞추므로 과도한 동시성보다 DB/HTTP 경합을 줄인다
+    grid-size: ${RECAP_DELIVERY_GRID_SIZE:4}
+    chunk-size: ${RECAP_DELIVERY_CHUNK_SIZE:100}
+    # SES 샌드박스/초기 할당 초당 발송 제한에 맞춘 공유 속도 제한(초당 발송 수)
+    rate-limit-per-second: ${RECAP_DELIVERY_RATE_LIMIT:14.0}
+    # 일시적 오류(429, 5xx, 네트워크 오류) 시 총 시도 횟수
+    max-send-attempts: ${RECAP_DELIVERY_MAX_ATTEMPTS:3}
+    retry-backoff: ${RECAP_DELIVERY_RETRY_BACKOFF:200ms}
+    # 메일에 들어갈 고정 열람 링크의 공개 기준 주소(게이트웨이/ALB 주소)
+    public-base-url: ${RECAP_PUBLIC_BASE_URL:}
+    ses:
+      from-address: ${RECAP_DELIVERY_FROM_ADDRESS:}
+      region: ${RECAP_DELIVERY_SES_REGION:ap-northeast-2}
+      endpoint: ${RECAP_DELIVERY_SES_ENDPOINT:}
+      access-key: ${RECAP_DELIVERY_SES_ACCESS_KEY:}
+      secret-key: ${RECAP_DELIVERY_SES_SECRET_KEY:}
 
 server:
   port:

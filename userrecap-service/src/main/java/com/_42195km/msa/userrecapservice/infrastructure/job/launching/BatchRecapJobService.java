@@ -25,6 +25,7 @@ import com._42195km.msa.common.exception.CustomBusinessException;
 import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo;
 import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo.StepInfo;
 import com._42195km.msa.userrecapservice.application.exception.UserRecapServiceCode;
+import com._42195km.msa.userrecapservice.application.service.RecapDeliveryJobGuard;
 import com._42195km.msa.userrecapservice.application.service.RecapFileJobGuard;
 import com._42195km.msa.userrecapservice.application.service.RecapJobService;
 import com._42195km.msa.userrecapservice.application.service.TargetMonth;
@@ -32,6 +33,7 @@ import com._42195km.msa.userrecapservice.domain.model.PublicationStatus;
 import com._42195km.msa.userrecapservice.domain.model.RecapPublication;
 import com._42195km.msa.userrecapservice.domain.repository.RecapPublicationRepository;
 import com._42195km.msa.userrecapservice.infrastructure.job.config.PeriodicRecapJobConfig;
+import com._42195km.msa.userrecapservice.infrastructure.job.config.RecapDeliveryJobConfig;
 import com._42195km.msa.userrecapservice.infrastructure.job.config.RecapFileJobConfig;
 
 import jakarta.annotation.PreDestroy;
@@ -54,20 +56,24 @@ public class BatchRecapJobService implements RecapJobService {
 
 	private static final String JOB_NAME = PeriodicRecapJobConfig.JOB_NAME;
 	private static final String FILE_JOB_NAME = RecapFileJobConfig.JOB_NAME;
+	private static final String DELIVERY_JOB_NAME = RecapDeliveryJobConfig.JOB_NAME;
 	private static final String TARGET_MONTH = "targetMonth";
 
 	private final Job recapJob;
 	private final Job recapFileJob;
+	private final Job recapDeliveryJob;
 	private final JobExplorer jobExplorer;
 	private final ThreadPoolTaskExecutor executor;
 	private final JobLauncher asyncJobLauncher;
 	private final RecapPublicationRepository publicationRepository;
 
 	public BatchRecapJobService(@Qualifier("recapJob") Job recapJob, @Qualifier("recapFileJob") Job recapFileJob,
+		@Qualifier("recapDeliveryJob") Job recapDeliveryJob,
 		JobRepository jobRepository, JobExplorer jobExplorer, RecapPublicationRepository publicationRepository)
 		throws Exception {
 		this.recapJob = recapJob;
 		this.recapFileJob = recapFileJob;
+		this.recapDeliveryJob = recapDeliveryJob;
 		this.jobExplorer = jobExplorer;
 		this.publicationRepository = publicationRepository;
 
@@ -105,13 +111,16 @@ public class BatchRecapJobService implements RecapJobService {
 		if (isRunning(JOB_NAME, month)) {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
 		}
+		if (isRunning(DELIVERY_JOB_NAME, month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_DELIVERY_JOB_ALREADY_RUNNING);
+		}
 		// 발송이 시작된 달을 다시 계산하면 사용자가 받은 메일과 저장된 리캡이 달라지므로 작업을 만들기 전에 거절한다.
 		// 이 확인은 잠그지 않고 읽기만 하므로 바로 뒤에 상태가 바뀔 수 있다. 그 경우는 저장 단계가 행을 잠그고 다시 막는다
 		if (isDeliveryStarted(month)) {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_ALREADY_DELIVERED);
 		}
 
-		JobExecution execution = launch(recapJob, month, UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
+		JobExecution execution = launch(recapJob, parameters(month, null), UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
 		return get(execution.getId());
 	}
 
@@ -126,21 +135,50 @@ public class BatchRecapJobService implements RecapJobService {
 		if (isRunning(FILE_JOB_NAME, month)) {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_FILE_JOB_ALREADY_RUNNING);
 		}
+		if (isRunning(DELIVERY_JOB_NAME, month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_DELIVERY_JOB_ALREADY_RUNNING);
+		}
 		if (isRunning(JOB_NAME, month)) {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
 		}
 		RecapFileJobGuard.requireBuildable(publicationRepository.findByTargetMonth(month));
 
-		JobExecution execution = launch(recapFileJob, month, UserRecapServiceCode.RECAP_FILE_JOB_ALREADY_RUNNING);
+		JobExecution execution = launch(recapFileJob, parameters(month, null),
+			UserRecapServiceCode.RECAP_FILE_JOB_ALREADY_RUNNING);
 		return get(execution.getId());
 	}
 
-	private JobExecution launch(Job job, String month, UserRecapServiceCode alreadyRunning) {
-		// 스케줄러와 같은 방식으로 time 파라미터를 더해, 같은 달도 몇 번이든 새 실행으로 시작할 수 있다
-		JobParameters parameters = new JobParametersBuilder()
+	@Override
+	public synchronized RecapJobExecutionInfo startDeliveryJob(String targetMonth, boolean retryFailed) {
+		String month = TargetMonth.validate(targetMonth);
+		if (isRunning(DELIVERY_JOB_NAME, month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_DELIVERY_JOB_ALREADY_RUNNING);
+		}
+		if (isRunning(FILE_JOB_NAME, month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_FILE_JOB_ALREADY_RUNNING);
+		}
+		if (isRunning(JOB_NAME, month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
+		}
+		RecapDeliveryJobGuard.requireDeliverable(publicationRepository.findByTargetMonth(month));
+
+		JobExecution execution = launch(recapDeliveryJob, parameters(month, retryFailed),
+			UserRecapServiceCode.RECAP_DELIVERY_JOB_ALREADY_RUNNING);
+		return get(execution.getId());
+	}
+
+	private JobParameters parameters(String month, Boolean retryFailed) {
+		JobParametersBuilder builder = new JobParametersBuilder()
 			.addString(TARGET_MONTH, month)
-			.addLong("time", System.currentTimeMillis())
-			.toJobParameters();
+			.addLong("time", System.currentTimeMillis());
+		if (retryFailed != null) {
+			builder.addString("retryFailed", Boolean.toString(retryFailed));
+		}
+		return builder.toJobParameters();
+	}
+
+	private JobExecution launch(Job job, JobParameters parameters, UserRecapServiceCode alreadyRunning) {
+		String month = parameters.getString(TARGET_MONTH);
 		JobExecution execution;
 		try {
 			// 실행 정보만 만들어 저장하고 바로 돌아온다. 실제 작업은 스레드 풀에서 돈다
@@ -182,7 +220,7 @@ public class BatchRecapJobService implements RecapJobService {
 	}
 
 	private static boolean isRecapJob(String jobName) {
-		return JOB_NAME.equals(jobName) || FILE_JOB_NAME.equals(jobName);
+		return JOB_NAME.equals(jobName) || FILE_JOB_NAME.equals(jobName) || DELIVERY_JOB_NAME.equals(jobName);
 	}
 
 	private RecapJobExecutionInfo toInfo(JobExecution execution) {

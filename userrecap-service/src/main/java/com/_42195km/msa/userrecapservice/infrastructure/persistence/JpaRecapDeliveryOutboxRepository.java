@@ -72,10 +72,43 @@ interface JpaRecapDeliveryOutboxRepository extends JpaRepository<RecapDeliveryOu
 		""")
 	int markFilesUploaded(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
 
+	@Query(nativeQuery = true, value = """
+		select min(id) as minId, max(id) as maxId
+		from p_recap_delivery_outbox
+		where publication_id = :publicationId and status in (:statuses)
+		""")
+	PendingIdRange findDeliverableIdRange(@Param("publicationId") Long publicationId,
+		@Param("statuses") Collection<String> statuses);
+
+	@Query(nativeQuery = true, value = """
+		select id as id, user_id as userId, attempt_count as attemptCount
+		from p_recap_delivery_outbox
+		where publication_id = :publicationId and id > :afterId and id <= :maxId and status in (:statuses)
+		order by id
+		limit :limit
+		""")
+	List<DeliverableRow> findDeliverableRows(@Param("publicationId") Long publicationId,
+		@Param("afterId") Long afterId, @Param("maxId") Long maxId,
+		@Param("statuses") Collection<String> statuses, @Param("limit") int limit);
+
+	@Query(nativeQuery = true, value = """
+		select count(*) from p_recap_delivery_outbox
+		where publication_id = :publicationId and status = :status
+		""")
+	long countByPublicationIdAndStatus(@Param("publicationId") Long publicationId, @Param("status") String status);
+
 	interface PendingRow {
 		Long getId();
 
 		UUID getUserId();
+	}
+
+	interface DeliverableRow {
+		Long getId();
+
+		UUID getUserId();
+
+		int getAttemptCount();
 	}
 
 	interface PendingIdRange {

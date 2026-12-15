@@ -38,4 +38,18 @@ public interface RecapPublicationWriter {
 	 * @return 만든 outbox 행 수(= 발송 대상 수)
 	 */
 	int replaceOutbox(String targetMonth);
+
+	/**
+	 * 메일 발송 시작을 위해 발행을 잠그고 상태를 확인/전환한다.
+	 * FILES_READY이면 DELIVERING으로 바꾸고, 이미 DELIVERING이면 그대로 둔다.
+	 *
+	 * @return 발행 id
+	 */
+	long startDelivery(String targetMonth);
+
+	/**
+	 * 발송 작업 마지막 단계: 발행을 잠그고 PENDING과 FAILED가 모두 0일 때만 COMPLETED로 바꾼다.
+	 * 하나라도 남아 있으면 DELIVERING으로 둔 채 IllegalStateException을 던져 잡을 FAILED로 끝낸다.
+	 */
+	void completeDelivery(String targetMonth);
 }

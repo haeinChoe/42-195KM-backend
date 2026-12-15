@@ -20,6 +20,12 @@ public interface RecapJobService {
 	 */
 	RecapJobExecutionInfo startFileJob(String targetMonth);
 
-	/** 작업 실행 한 건의 현재 상태. recapJob, recapFileJob의 실행이 아니거나 없으면 404 비즈니스 예외를 던진다. */
+	/**
+	 * 해당 월의 리캡 메일 발송 작업(recapDeliveryJob)을 비동기로 시작하고, 시작한 직후의 상태를 돌려준다.
+	 * FILES_READY 또는 DELIVERING 상태의 달만 시작할 수 있으며, retryFailed=true이면 FAILED 행도 재시도 대상에 포함한다.
+	 */
+	RecapJobExecutionInfo startDeliveryJob(String targetMonth, boolean retryFailed);
+
+	/** 작업 실행 한 건의 현재 상태. recapJob, recapFileJob, recapDeliveryJob의 실행이 아니거나 없으면 404 비즈니스 예외를 던진다. */
 	RecapJobExecutionInfo get(long jobExecutionId);
 }

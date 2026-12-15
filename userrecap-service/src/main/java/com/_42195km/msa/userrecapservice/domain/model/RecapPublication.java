@@ -64,6 +64,18 @@ public class RecapPublication {
 		this.updatedAt = now;
 	}
 
+	/** 메일 발송이 시작되었다. 이 뒤로는 재계산이나 파일 재생성을 막는다 */
+	public void markDelivering(LocalDateTime now) {
+		this.status = PublicationStatus.DELIVERING;
+		this.updatedAt = now;
+	}
+
+	/** 모든 대상의 발송(또는 건너뜀)이 실패 없이 끝났다 */
+	public void markCompleted(LocalDateTime now) {
+		this.status = PublicationStatus.COMPLETED;
+		this.updatedAt = now;
+	}
+
 	/** 다시 계산한 결과로 되돌린다: 계산 단계 상태, 새 발송 대상 수, 갱신 시각 */
 	public void markCalculated(int recipientCount, LocalDateTime now) {
 		this.status = PublicationStatus.CALCULATED;

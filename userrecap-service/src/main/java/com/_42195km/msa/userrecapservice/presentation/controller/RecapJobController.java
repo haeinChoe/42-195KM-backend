@@ -16,6 +16,7 @@ import com._42195km.msa.common.controller.BaseController;
 import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo;
 import com._42195km.msa.userrecapservice.application.exception.UserRecapServiceCode;
 import com._42195km.msa.userrecapservice.application.service.RecapJobService;
+import com._42195km.msa.userrecapservice.presentation.dto.request.StartRecapDeliveryJobRequestDto;
 import com._42195km.msa.userrecapservice.presentation.dto.request.StartRecapJobRequestDto;
 import com._42195km.msa.userrecapservice.presentation.dto.response.RecapJobAcceptedResponseDto;
 import com._42195km.msa.userrecapservice.presentation.dto.response.RecapJobExecutionResponseDto;
@@ -65,6 +66,24 @@ public class RecapJobController extends BaseController {
 				.code(UserRecapServiceCode.RECAP_FILE_JOB_ACCEPTED.getCode())
 				.message(UserRecapServiceCode.RECAP_FILE_JOB_ACCEPTED.getMessage())
 				.status(UserRecapServiceCode.RECAP_FILE_JOB_ACCEPTED.getStatus())
+				.data(RecapJobAcceptedResponseDto.from(info))
+				.build());
+	}
+
+	/** 리캡 메일 발송 작업(3단계)을 시작한다. 파일 준비가 끝난(FILES_READY) 달이나 재발송(DELIVERING)만 대상이다. */
+	@PostMapping("/deliveries")
+	@CheckPermission(roles = {"MASTER"})
+	public ResponseEntity<ApiResponse<RecapJobAcceptedResponseDto>> startRecapDeliveryJob(
+		@RequestBody StartRecapDeliveryJobRequestDto dto
+	) {
+		RecapJobExecutionInfo info = recapJobService.startDeliveryJob(dto.targetMonth(), dto.isRetryFailed());
+		return ResponseEntity
+			.accepted()
+			.location(URI.create("/api/v1/app/userRecaps/jobs/" + info.jobExecutionId()))
+			.body(ApiResponse.<RecapJobAcceptedResponseDto>builder()
+				.code(UserRecapServiceCode.RECAP_DELIVERY_JOB_ACCEPTED.getCode())
+				.message(UserRecapServiceCode.RECAP_DELIVERY_JOB_ACCEPTED.getMessage())
+				.status(UserRecapServiceCode.RECAP_DELIVERY_JOB_ACCEPTED.getStatus())
 				.data(RecapJobAcceptedResponseDto.from(info))
 				.build());
 	}

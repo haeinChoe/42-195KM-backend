@@ -19,6 +19,11 @@ public enum PublicationStatus {
 		return this == CALCULATED || this == FILES_READY;
 	}
 
+	/** 메일 발송을 (재)시작할 수 있는 단계. FILES_READY에서 시작하고, 실패 건 재시도는 DELIVERING에서 다시 돌린다 */
+	public boolean canDeliver() {
+		return this == FILES_READY || this == DELIVERING;
+	}
+
 	/**
 	 * 발송이 시작됐는지. 시작된 뒤에 다시 계산하면 사용자가 받은 메일과 저장된 리캡이 달라지므로 재계산을 막는 기준이다.
 	 * (FILES_READY는 아직 메일이 나가지 않았으므로 재계산할 수 있다. 이때는 파일도 다시 만들어야 한다.)

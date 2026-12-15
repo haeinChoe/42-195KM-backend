@@ -1,6 +1,8 @@
 services:
   running-record:
     url: http://runningrecord-service:19021
+  user:
+    url: http://user-service:19003
 
 spring:
   application:
@@ -47,6 +49,19 @@ recap:
       path-style-access: ${RECAP_FILE_S3_PATH_STYLE:false}
       access-key: ${RECAP_FILE_S3_ACCESS_KEY:}
       secret-key: ${RECAP_FILE_S3_SECRET_KEY:}
+  delivery:
+    grid-size: ${RECAP_DELIVERY_GRID_SIZE:4}
+    chunk-size: ${RECAP_DELIVERY_CHUNK_SIZE:100}
+    rate-limit-per-second: ${RECAP_DELIVERY_RATE_LIMIT:14.0}
+    max-send-attempts: ${RECAP_DELIVERY_MAX_ATTEMPTS:3}
+    retry-backoff: ${RECAP_DELIVERY_RETRY_BACKOFF:200ms}
+    public-base-url: ${RECAP_PUBLIC_BASE_URL:}
+    ses:
+      from-address: ${RECAP_DELIVERY_FROM_ADDRESS:}
+      region: ${RECAP_DELIVERY_SES_REGION:ap-northeast-2}
+      endpoint: ${RECAP_DELIVERY_SES_ENDPOINT:}
+      access-key: ${RECAP_DELIVERY_SES_ACCESS_KEY:}
+      secret-key: ${RECAP_DELIVERY_SES_SECRET_KEY:}
 
 server:
   port:
