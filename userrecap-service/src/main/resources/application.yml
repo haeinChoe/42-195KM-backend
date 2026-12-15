@@ -74,6 +74,12 @@ recap:
       endpoint: ${RECAP_DELIVERY_SES_ENDPOINT:}
       access-key: ${RECAP_DELIVERY_SES_ACCESS_KEY:}
       secret-key: ${RECAP_DELIVERY_SES_SECRET_KEY:}
+  schedule:
+    enabled: ${RECAP_SCHEDULE_ENABLED:true}
+  batch:
+    job: ${RECAP_BATCH_JOB:}
+    target-month: ${RECAP_BATCH_TARGET_MONTH:}
+    retry-failed: ${RECAP_BATCH_RETRY_FAILED:false}
 
 server:
   port:
