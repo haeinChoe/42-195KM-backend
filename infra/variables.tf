@@ -18,3 +18,21 @@ variable "google_account_file" {
   type        = string
   default     = "google-account"
 }
+
+variable "recap_from_address" {
+  description = "리캡 메일 발송에 사용할 SES 발신 이메일 주소"
+  type        = string
+  default     = "noreply@42195km.example.com"
+}
+
+variable "recap_public_base_url" {
+  description = "메일의 리캡 열람 고정 링크 기준 URL (비어 있으면 기본 ALB/로컬 주소를 사용)"
+  type        = string
+  default     = ""
+}
+
+variable "recap_schedule_expression" {
+  description = "월간 리캡 배치 파이프라인 실행 주기 (EventBridge Scheduler, Asia/Seoul)"
+  type        = string
+  default     = "cron(5 0 1 * ? *)"
+}

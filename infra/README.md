@@ -16,6 +16,7 @@
 | `network.tf` | VPC, 3티어 서브넷, NAT, 보안 그룹 |
 | `data.tf` | RDS, ElastiCache, MSK |
 | `app.tf` | 서비스별 환경 변수, ECR, ECS 태스크, ALB |
+| `recap-batch.tf` | 리캡 배치 파이프라인 (S3, SES, ECS RunTask, Step Functions, Scheduler) |
 | `services.tf`, `ecs-service/` | ECS 서비스와 Service Connect, 만드는 순서 |
 | `variables.tf` | Slack, Google Cloud 키 (기본값은 가짜) |
 | `github-oidc.tf` | GitHub Actions 가 키 없이 배포하는 역할 |

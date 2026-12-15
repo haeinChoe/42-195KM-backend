@@ -39,6 +39,14 @@ locals {
       "PROJECT-ID" = var.google_project_id
       ACCOUNT      = var.google_account_file
     }
+    userrecap-service = merge(
+      {
+        RECAP_FILE_BUCKET           = aws_s3_bucket.recap_files.bucket
+        RECAP_PUBLIC_BASE_URL       = local.recap_public_base_url
+        RECAP_DELIVERY_FROM_ADDRESS = var.recap_from_address
+      },
+      local.floci ? local.floci_recap_endpoints : {}
+    )
   }
 
   env = {
@@ -105,6 +113,7 @@ resource "aws_ecs_task_definition" "this" {
   cpu                      = 512
   memory                   = 1024
   execution_role_arn       = aws_iam_role.task_execution.arn
+  task_role_arn            = each.key == "userrecap-service" ? aws_iam_role.userrecap_task.arn : null
 
   container_definitions = jsonencode([{
     name = each.key

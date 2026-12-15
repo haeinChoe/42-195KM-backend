@@ -23,6 +23,7 @@ provider "aws" {
   skip_credentials_validation = local.floci
   skip_metadata_api_check     = local.floci
   skip_requesting_account_id  = local.floci
+  s3_use_path_style           = local.floci
 
   dynamic "endpoints" {
     for_each = local.floci ? ["http://localhost:4566"] : []
@@ -36,7 +37,12 @@ provider "aws" {
       kafka            = endpoints.value
       rds              = endpoints.value
       route53          = endpoints.value
+      s3               = endpoints.value
+      scheduler        = endpoints.value
       servicediscovery = endpoints.value
+      ses              = endpoints.value
+      sesv2            = endpoints.value
+      sfn              = endpoints.value
       sts              = endpoints.value
     }
   }
