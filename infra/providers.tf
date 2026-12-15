@@ -13,7 +13,8 @@ locals {
 }
 
 provider "aws" {
-  region = "ap-northeast-2"
+  region  = "ap-northeast-2"
+  profile = local.floci ? null : var.aws_profile
 
   # floci 에서는 가짜 키로 고정해 진짜 자격 증명이 쓰이지 않게 한다.
   # 실제 AWS 에서는 null 이라 PC에 로그인한 자격 증명을 쓴다.

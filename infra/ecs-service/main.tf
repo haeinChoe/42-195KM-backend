@@ -25,11 +25,16 @@ variable "service_registry_arn" {
   default = null
 }
 
+variable "desired_count" {
+  type    = number
+  default = 1
+}
+
 resource "aws_ecs_service" "this" {
   name            = var.name
   cluster         = var.common.cluster_id
   task_definition = var.task_definition
-  desired_count   = 1
+  desired_count   = var.desired_count
   launch_type     = "FARGATE"
 
   network_configuration {

@@ -60,3 +60,21 @@ variable "recap_batch_ddl_auto" {
   type        = string
   default     = "none"
 }
+
+variable "aws_profile" {
+  description = "실제 AWS(default 워크스페이스)에 연결할 AWS CLI 프로필 이름 (미지정 시 기본 자격 증명 체인 사용)"
+  type        = string
+  default     = null
+}
+
+variable "ecs_desired_count" {
+  description = "상시 ECS 서비스 태스크 수 (최초 ECR Push · DB 생성 시 0으로 두고, 준비 후 1로 올림)"
+  type        = number
+  default     = 1
+}
+
+variable "user_ddl_auto" {
+  description = "user-service의 Hibernate ddl-auto 오버라이드 (개발용 create로 인한 데이터 초기화 방지)"
+  type        = string
+  default     = "update"
+}

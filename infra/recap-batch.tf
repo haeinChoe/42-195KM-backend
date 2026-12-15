@@ -374,3 +374,43 @@ output "recap_schedule_arn" {
 output "recap_batch_task_definition_arn" {
   value = aws_ecs_task_definition.recap_batch.arn
 }
+
+# ---------- Private RDS 접속용 초소형 일회성 DB 관리 태스크 (init.sql · 시드 · 조회) ----------
+resource "aws_cloudwatch_log_group" "db_admin" {
+  name              = "/ecs/42195km/db-admin"
+  retention_in_days = 7
+}
+
+resource "aws_ecs_task_definition" "db_admin" {
+  family                   = "db-admin-42195km"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 256
+  memory                   = 512
+  execution_role_arn       = aws_iam_role.task_execution.arn
+
+  container_definitions = jsonencode([{
+    name      = "db-admin"
+    image     = "public.ecr.aws/docker/library/postgres:16-alpine"
+    essential = true
+    command   = ["psql", "--version"]
+    environment = [
+      { name = "PGHOST", value = aws_db_instance.this.address },
+      { name = "PGPORT", value = tostring(aws_db_instance.this.port) },
+      { name = "PGUSER", value = aws_db_instance.this.username },
+      { name = "PGPASSWORD", value = random_password.db.result },
+    ]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.db_admin.name
+        "awslogs-region"        = data.aws_region.current.region
+        "awslogs-stream-prefix" = "ecs"
+      }
+    }
+  }])
+}
+
+output "db_admin_task_definition_arn" {
+  value = aws_ecs_task_definition.db_admin.arn
+}

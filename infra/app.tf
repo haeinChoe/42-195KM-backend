@@ -45,6 +45,13 @@ locals {
       "PROJECT-ID" = var.google_project_id
       ACCOUNT      = var.google_account_file
     }
+    user-service = {
+      SPRING_JPA_HIBERNATE_DDL_AUTO = var.user_ddl_auto
+      SPRING_JPA_SHOW_SQL           = "false"
+    }
+    runningrecord-service = {
+      SPRING_JPA_SHOW_SQL = "false"
+    }
     userrecap-service = merge(
       {
         RECAP_FILE_BUCKET             = aws_s3_bucket.recap_files.bucket
@@ -191,4 +198,16 @@ output "ecr_urls" {
 
 output "alb_dns_name" {
   value = aws_lb.this.dns_name
+}
+
+output "ecs_cluster_name" {
+  value = aws_ecs_cluster.this.name
+}
+
+output "app_subnet_ids" {
+  value = local.app_subnet_ids
+}
+
+output "app_security_group_id" {
+  value = aws_security_group.app.id
 }

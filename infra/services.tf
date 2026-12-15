@@ -62,6 +62,7 @@ module "backend" {
   task_definition      = aws_ecs_task_definition.this[each.key].arn
   common               = local.service_common
   service_registry_arn = try(aws_service_discovery_service.internal[each.key].arn, null)
+  desired_count        = var.ecs_desired_count
 }
 
 module "caller" {
@@ -73,6 +74,7 @@ module "caller" {
   task_definition      = aws_ecs_task_definition.this[each.key].arn
   common               = local.service_common
   service_registry_arn = try(aws_service_discovery_service.internal[each.key].arn, null)
+  desired_count        = var.ecs_desired_count
 
   depends_on = [module.backend]
 }
@@ -86,6 +88,7 @@ module "achivement" {
   port            = local.services["achivement-service"].port
   task_definition = aws_ecs_task_definition.this["achivement-service"].arn
   common          = local.service_common
+  desired_count   = var.ecs_desired_count
 
   depends_on = [module.caller]
 }
@@ -99,6 +102,7 @@ module "gateway" {
   task_definition  = aws_ecs_task_definition.this["gateway"].arn
   common           = local.service_common
   target_group_arn = aws_lb_target_group.gateway.arn
+  desired_count    = var.ecs_desired_count
 
   depends_on = [module.backend, module.caller, module.achivement, aws_lb_listener.http]
 }

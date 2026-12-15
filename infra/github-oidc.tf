@@ -20,20 +20,23 @@ variable "github_oidc_subject" {
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
+locals {
+  enable_github_oidc       = !var.recap_only
+  github_oidc_provider_arn = local.enable_github_oidc ? coalesce(var.github_oidc_provider_arn, one(aws_iam_openid_connect_provider.github[*].arn)) : null
+  ecs_arn                  = "arn:aws:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}"
+}
+
 resource "aws_iam_openid_connect_provider" "github" {
-  count = var.github_oidc_provider_arn == null ? 1 : 0
+  count = local.enable_github_oidc && var.github_oidc_provider_arn == null ? 1 : 0
 
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
 
-locals {
-  github_oidc_provider_arn = coalesce(var.github_oidc_provider_arn, one(aws_iam_openid_connect_provider.github[*].arn))
-  ecs_arn                  = "arn:aws:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}"
-}
-
 # 누가 이 역할을 쓸 수 있는가: 위에 적은 저장소의 release 브랜치만
 data "aws_iam_policy_document" "github_assume" {
+  count = local.enable_github_oidc ? 1 : 0
+
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
@@ -58,6 +61,8 @@ data "aws_iam_policy_document" "github_assume" {
 
 # 무엇을 할 수 있는가: deploy.yml 이 하는 일(이미지 올리기, 서비스 교체)만
 data "aws_iam_policy_document" "github_deploy" {
+  count = local.enable_github_oidc ? 1 : 0
+
   statement {
     sid       = "EcrLogin"
     actions   = ["ecr:GetAuthorizationToken"]
@@ -110,17 +115,21 @@ data "aws_iam_policy_document" "github_deploy" {
 }
 
 resource "aws_iam_role" "github_deploy" {
+  count = local.enable_github_oidc ? 1 : 0
+
   name               = "github-deploy-42195km"
-  assume_role_policy = data.aws_iam_policy_document.github_assume.json
+  assume_role_policy = data.aws_iam_policy_document.github_assume[0].json
 }
 
 resource "aws_iam_role_policy" "github_deploy" {
+  count = local.enable_github_oidc ? 1 : 0
+
   name   = "deploy"
-  role   = aws_iam_role.github_deploy.id
-  policy = data.aws_iam_policy_document.github_deploy.json
+  role   = aws_iam_role.github_deploy[0].id
+  policy = data.aws_iam_policy_document.github_deploy[0].json
 }
 
 # 이 값을 GitHub 저장소의 Variables 에 AWS_DEPLOY_ROLE_ARN 으로 등록한다
 output "github_deploy_role_arn" {
-  value = aws_iam_role.github_deploy.arn
+  value = one(aws_iam_role.github_deploy[*].arn)
 }
