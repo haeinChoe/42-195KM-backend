@@ -1,5 +1,7 @@
 package com._42195km.msa.user.application.service;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -29,4 +31,6 @@ public interface UserService {
 	void deleteUser(UUID userId);
 
 	void banUser(UUID userId);
+
+	Map<UUID, String> getEmailsByUserIds(Collection<UUID> userIds);
 }

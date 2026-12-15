@@ -1,5 +1,7 @@
 package com._42195km.msa.user.infrastructure.persistence;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,4 +27,13 @@ public interface UserJpaRepository extends JpaRepository<User, UUID> {
 	Page<User> searchByKeyword(@Param("keyword") String keyword, Pageable pageable);
 
 	boolean existsByUsernameAndIsDeletedIsFalse(String username);
+
+	@Query("SELECT u.id AS id, u.email AS email FROM User u WHERE u.id IN :ids AND u.isDeleted = false")
+	List<UserEmailProjection> findEmailsByIdInAndIsDeletedIsFalse(@Param("ids") Collection<UUID> ids);
+
+	interface UserEmailProjection {
+		UUID getId();
+
+		String getEmail();
+	}
 }

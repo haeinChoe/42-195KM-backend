@@ -1,5 +1,7 @@
 package com._42195km.msa.user.domain.repository;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,4 +23,6 @@ public interface UserRepository {
 	Page<User> searchUser(String keyword, Pageable pageable);
 
 	boolean findByUserName(@NotBlank(message = "유저 이름은 공백일 수 없습니다.") String username);
+
+	Map<UUID, String> findEmailsByUserIds(Collection<UUID> userIds);
 }

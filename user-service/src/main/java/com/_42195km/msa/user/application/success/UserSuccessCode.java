@@ -16,6 +16,7 @@ public enum UserSuccessCode {
 	UPDATE_USER_SUCCESS(HttpStatus.OK, "유저 정보 업데이트가 성공적으로 완료되었습니다.", "S_USER_UPDATE"),
 	DELETE_USER_SUCCESS(HttpStatus.NO_CONTENT, "회원 탈퇴가 성공적으로 완료되었습니다.", "S_USER_DELETE_SUCCESS"),
 	BAN_USER_SUCCESS(HttpStatus.NO_CONTENT, "회원을 성공적으로 밴 했습니다.", "S_USER_BAN_USER_SUCCESS"),
+	FIND_USER_EMAILS_SUCCESS(HttpStatus.OK, "유저 이메일 일괄 조회에 성공했습니다.", "S_USER_FIND_EMAILS"),
 	;
 
 	private final HttpStatus statusCode;

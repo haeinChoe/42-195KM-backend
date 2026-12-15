@@ -1,5 +1,7 @@
 package com._42195km.msa.user.application.service;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -163,5 +165,10 @@ public class UserServiceImpl implements UserService {
 			.orElseThrow(() -> CustomBusinessException.from(UserException.NOT_FOUND_USER));
 
 		return targetUser;
+	}
+
+	@Override
+	public Map<UUID, String> getEmailsByUserIds(Collection<UUID> userIds) {
+		return userRepositoryImpl.findEmailsByUserIds(userIds);
 	}
 }
