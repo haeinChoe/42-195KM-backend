@@ -594,6 +594,63 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/ForbiddenNotOwner'
+  /api/v1/userRecaps/links/{token}:
+    get:
+      tags: [User recap]
+      operationId: openRecapLink
+      summary: 메일 고정 열람 링크로 리캡 HTML presigned URL(302) 발급
+      description: |
+        메일에 담긴 256비트 불투명 토큰으로 S3 리캡 HTML 파일의 단기(기본 5분) presigned GET URL을 새로 서명해
+        `302 Found`로 리다이렉트한다. 토큰 자체가 열람 인증 수단이므로 게이트웨이에서도 `Authorization` 헤더 없이 통과한다.
+        메일 스캐너 선조회와 반복 열람을 허용하므로 유효기간(기본 30일) 내에는 여러 번 열 수 있다.
+      security: []
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: 43자 URL-safe Base64 리캡 열람 토큰
+          schema:
+            type: string
+            example: K7gNU3sdo-OL0wNhqoVWhr3g6s1xYv72ol_pe_Unols
+      responses:
+        '302':
+          description: 발급된 5분짜리 S3 presigned GET URL로 이동
+          headers:
+            Location:
+              description: S3 presigned GET URL
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              description: '`no-store` (서명 URL 캐시 방지)'
+              schema:
+                type: string
+                example: no-store
+            Referrer-Policy:
+              description: '`no-referrer` (리퍼러에 토큰 노출 방지)'
+              schema:
+                type: string
+                example: no-referrer
+        '404':
+          description: 존재하지 않거나 형식이 올바르지 않은 토큰 (`RECAP_LINK_NOT_FOUND`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                code: RECAP_LINK_NOT_FOUND
+                message: 유효하지 않은 리캡 열람 링크입니다.
+                status: 404
+        '410':
+          description: 30일 유효기간이 지난 만료 토큰 (`RECAP_LINK_EXPIRED`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+              example:
+                code: RECAP_LINK_EXPIRED
+                message: 만료된 리캡 열람 링크입니다.
+                status: 410
 components:
   securitySchemes:
     bearerAuth:
