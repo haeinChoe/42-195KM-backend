@@ -43,24 +43,30 @@ resource "aws_db_instance" "this" {
 
 # ElastiCache Redis: auth-service 의 토큰 저장소
 resource "aws_elasticache_subnet_group" "this" {
+  count = var.recap_only ? 0 : 1
+
   name       = "redis-42195km"
   subnet_ids = local.data_subnet_ids
 }
 
 resource "aws_elasticache_replication_group" "this" {
+  count = var.recap_only ? 0 : 1
+
   replication_group_id = "redis-42195km"
   description          = "42.195km redis"
   engine               = "redis"
   node_type            = "cache.t3.micro"
   num_cache_clusters   = 1
   port                 = 6379
-  subnet_group_name    = aws_elasticache_subnet_group.this.name
+  subnet_group_name    = aws_elasticache_subnet_group.this[0].name
   security_group_ids   = [aws_security_group.data.id]
 }
 
 # Kafka: 당시에는 EC2에 직접 설치했지만, 재현에서는 관리형(MSK)을 쓴다.
 # floci 는 MSK 를 Redpanda 컨테이너로 띄운다.
 resource "aws_msk_cluster" "this" {
+  count = var.recap_only ? 0 : 1
+
   cluster_name           = "kafka-42195km"
   kafka_version          = "3.6.0"
   number_of_broker_nodes = 2
@@ -83,9 +89,9 @@ output "db_address" {
 }
 
 output "redis_address" {
-  value = "${aws_elasticache_replication_group.this.primary_endpoint_address}:${aws_elasticache_replication_group.this.port}"
+  value = var.recap_only ? null : "${one(aws_elasticache_replication_group.this[*].primary_endpoint_address)}:${one(aws_elasticache_replication_group.this[*].port)}"
 }
 
 output "kafka_brokers" {
-  value = aws_msk_cluster.this.bootstrap_brokers
+  value = one(aws_msk_cluster.this[*].bootstrap_brokers)
 }

@@ -26,12 +26,25 @@
 
 ### 먼저 고칠 것
 
-- `app.tf`: 태스크 정의에 로그 설정(CloudWatch Logs)을 넣는다. 지금은 로그를 볼 방법이 없다.
 - 데이터베이스 생성(`init.sql` 실행)은 VPC 안에서 해야 한다.
-- Kafka: 일부 토픽이 복제본 3개를 요구하는데 브로커는 2개다. 브로커를 늘리거나 복제본 수를 줄인다.
+- Kafka: 일부 토픽이 복제본 3개를 요구하는데 브로커는 2개다. 브로커를 늘리거나 복제본 수를 줄인다 (`recap_only=true`에서는 MSK 자체를 생성하지 않는다).
 - 챗봇: 키 파일을 이미지에 넣는 방식이라 바꾸는 것이 좋다. 설정된 Gemini 모델이 아직 제공되는지도 확인한다.
-- 랭킹(`ddl-auto: create`)과 리캡(`create-drop`)은 재시작하면 데이터가 지워진다.
+- 랭킹(`ddl-auto: create`)은 재시작하면 데이터가 지워진다. (`userrecap-service`와 `recap-batch`는 `var.userrecap_ddl_auto`, `var.recap_batch_ddl_auto`로 덮어씀)
 - 비밀번호와 JWT 키는 환경 변수 대신 Secrets Manager 로 넘기는 것이 좋다.
+
+### 리캡 배치 최소 검증 (`recap_only = true`)
+
+MSK, Redis, 리캡과 무관한 7개 앱을 빼고 `gateway`, `user-service`, `runningrecord-service`, `userrecap-service`, RDS, ALB, 배치 파이프라인만 띄우려면 아래 변수를 넘긴다.
+
+```bash
+terraform -chdir=infra apply \
+  -var recap_only=true \
+  -var recap_delivery_rate_limit=1.0 \
+  -var recap_from_address=<SES_인증된_발신_이메일>
+```
+
+- 배치 단독 실행(`RunTask`)은 Service Connect 사이드카가 붙지 않으므로 Cloud Map Private DNS(`42195km.internal`)를 통해 `runningrecord-service` · `user-service`를 호출한다.
+- Private 서브넷의 S3 트래픽은 무료 S3 Gateway Endpoint(`vpce-s3-42195km`)로 우회한다.
 
 ### 순서
 

@@ -19,6 +19,12 @@ variable "target_group_arn" {
   default = null
 }
 
+# 독립 실행 RunTask(recap-batch)가 Service Connect 밖에서 찾을 수 있게 Cloud Map 등록이 필요할 때 준다
+variable "service_registry_arn" {
+  type    = string
+  default = null
+}
+
 resource "aws_ecs_service" "this" {
   name            = var.name
   cluster         = var.common.cluster_id
@@ -43,6 +49,13 @@ resource "aws_ecs_service" "this" {
         dns_name = var.name
         port     = var.port
       }
+    }
+  }
+
+  dynamic "service_registries" {
+    for_each = var.service_registry_arn == null ? [] : [var.service_registry_arn]
+    content {
+      registry_arn = service_registries.value
     }
   }
 

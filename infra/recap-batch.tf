@@ -7,10 +7,10 @@ locals {
   )
 
   floci_recap_endpoints = {
-    RECAP_FILE_S3_ENDPOINT     = "http://floci:4566"
-    RECAP_FILE_S3_PATH_STYLE   = "true"
-    RECAP_FILE_S3_ACCESS_KEY   = "test"
-    RECAP_FILE_S3_SECRET_KEY   = "test"
+    RECAP_FILE_S3_ENDPOINT        = "http://floci:4566"
+    RECAP_FILE_S3_PATH_STYLE      = "true"
+    RECAP_FILE_S3_ACCESS_KEY      = "test"
+    RECAP_FILE_S3_SECRET_KEY      = "test"
     RECAP_DELIVERY_SES_ENDPOINT   = "http://floci:4566"
     RECAP_DELIVERY_SES_ACCESS_KEY = "test"
     RECAP_DELIVERY_SES_SECRET_KEY = "test"
@@ -23,11 +23,16 @@ locals {
       DB_USERRECAP_USERNAME                    = aws_db_instance.this.username
       DB_USERRECAP_PASSWORD                    = random_password.db.result
       SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE = "10"
+      SPRING_JPA_HIBERNATE_DDL_AUTO            = var.recap_batch_ddl_auto
+      JAVA_TOOL_OPTIONS                        = "-XX:InitialRAMPercentage=25.0 -XX:MaxRAMPercentage=60.0"
       RECAP_FILE_BUCKET                        = aws_s3_bucket.recap_files.bucket
       RECAP_FILE_GRID_SIZE                     = "8"
       RECAP_PUBLIC_BASE_URL                    = local.recap_public_base_url
       RECAP_DELIVERY_FROM_ADDRESS              = var.recap_from_address
+      RECAP_DELIVERY_RATE_LIMIT                = tostring(var.recap_delivery_rate_limit)
       RECAP_SCHEDULE_ENABLED                   = "false"
+      SERVICES_RUNNING_RECORD_URL              = local.floci ? "http://runningrecord-service:19021" : "http://runningrecord-service.${aws_service_discovery_private_dns_namespace.internal.name}:19021"
+      SERVICES_USER_URL                        = local.floci ? "http://user-service:19003" : "http://user-service.${aws_service_discovery_private_dns_namespace.internal.name}:19003"
     },
     local.floci ? local.floci_recap_endpoints : {}
   )
@@ -127,6 +132,11 @@ resource "aws_iam_role_policy" "userrecap_task" {
 }
 
 # ---------- 배치 단독 실행용 Task Definition (0.5 vCPU, 1GB) ----------
+resource "aws_cloudwatch_log_group" "recap_batch" {
+  name              = "/ecs/42195km/recap-batch"
+  retention_in_days = 7
+}
+
 resource "aws_ecs_task_definition" "recap_batch" {
   family                   = "recap-batch"
   requires_compatibilities = ["FARGATE"]
@@ -141,6 +151,14 @@ resource "aws_ecs_task_definition" "recap_batch" {
     image       = local.floci ? "localhost:4566/000000000000/ap-northeast-2/${aws_ecr_repository.this["userrecap-service"].name}:latest" : "${aws_ecr_repository.this["userrecap-service"].repository_url}:latest"
     essential   = true
     environment = [for k, v in local.recap_batch_env : { name = k, value = v }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.recap_batch.name
+        "awslogs-region"        = data.aws_region.current.region
+        "awslogs-stream-prefix" = "ecs"
+      }
+    }
   }])
 }
 

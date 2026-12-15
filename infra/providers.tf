@@ -28,6 +28,7 @@ provider "aws" {
   dynamic "endpoints" {
     for_each = local.floci ? ["http://localhost:4566"] : []
     content {
+      cloudwatchlogs   = endpoints.value
       ec2              = endpoints.value
       ecr              = endpoints.value
       ecs              = endpoints.value

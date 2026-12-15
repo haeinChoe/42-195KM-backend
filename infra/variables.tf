@@ -36,3 +36,27 @@ variable "recap_schedule_expression" {
   type        = string
   default     = "cron(5 0 1 * ? *)"
 }
+
+variable "recap_only" {
+  description = "true면 리캡 검증에 필요한 최소 구성(gateway, user, runningrecord, userrecap, RDS, ALB, 배치)만 생성하고 MSK/Redis/나머지 7개 앱은 생략"
+  type        = bool
+  default     = false
+}
+
+variable "recap_delivery_rate_limit" {
+  description = "SES 초당 발송 제한 (Sandbox 테스트 시 1.0, 프로덕션 기본 14.0)"
+  type        = number
+  default     = 14.0
+}
+
+variable "userrecap_ddl_auto" {
+  description = "상시 userrecap-service의 Hibernate ddl-auto 오버라이드 (개발용 create-drop 방지)"
+  type        = string
+  default     = "update"
+}
+
+variable "recap_batch_ddl_auto" {
+  description = "Step Functions 배치 RunTask의 Hibernate ddl-auto 오버라이드 (테이블 초기화 방지)"
+  type        = string
+  default     = "none"
+}

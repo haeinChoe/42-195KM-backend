@@ -120,3 +120,15 @@ resource "aws_security_group" "data" {
     security_groups = [aws_security_group.app.id]
   }
 }
+
+# Private 서브넷의 배치가 NAT Gateway를 거치지 않고 S3에 무료($0)로 직접 붙도록 Gateway Endpoint 추가
+resource "aws_vpc_endpoint" "s3" {
+  count = local.floci ? 0 : 1
+
+  vpc_id            = aws_vpc.this.id
+  service_name      = "com.amazonaws.${data.aws_region.current.region}.s3"
+  vpc_endpoint_type = "Gateway"
+  route_table_ids   = [aws_route_table.private.id]
+
+  tags = { Name = "vpce-s3-42195km" }
+}
