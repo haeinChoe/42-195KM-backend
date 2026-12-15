@@ -134,6 +134,55 @@ class StaleRecapJobCleanerTest {
 		assertThat(jobExplorer.getJobExecution(otherJob.getId()).getEndTime()).isNull();
 	}
 
+	@Test
+	@DisplayName("죽은 서버가 남긴 recapFileJob 실행도(매니저 step과 파티션 워커 step 모두) FAILED로 정리돼, 그 달의 파일 작업 시작을 더는 막지 않는다")
+	void startedFileJobExecutionLeftByDeadServerIsCleanedUp() throws Exception {
+		JobExecution dead = jobRepository.createJobExecution("recapFileJob", parameters(MONTH));
+		dead.setStatus(BatchStatus.STARTED);
+		dead.setStartTime(LocalDateTime.now().minusMinutes(5));
+		jobRepository.update(dead);
+		StepExecution manager = startedStep(dead, "recapFileUploadStep", BatchStatus.STARTED);
+		StepExecution worker0 = startedStep(dead, "recapFileWorkerStep:partition0", BatchStatus.STARTED);
+		StepExecution worker1 = startedStep(dead, "recapFileWorkerStep:partition1", BatchStatus.COMPLETED);
+
+		// 정리 전: 그 달의 파일 작업이 실행 중이라 새로 시작할 수 없다
+		assertThatThrownBy(() -> recapJobService.startFileJob(MONTH))
+			.isInstanceOfSatisfying(CustomBusinessException.class,
+				e -> assertThat(e.getCode()).isEqualTo(UserRecapServiceCode.RECAP_FILE_JOB_ALREADY_RUNNING));
+
+		publishApplicationReady();
+
+		JobExecution cleaned = jobExplorer.getJobExecution(dead.getId());
+		assertThat(cleaned.getStatus()).isEqualTo(BatchStatus.FAILED);
+		assertThat(cleaned.getEndTime()).isNotNull();
+		assertThat(statusOf(cleaned, manager)).isEqualTo(BatchStatus.FAILED);
+		assertThat(statusOf(cleaned, worker0)).isEqualTo(BatchStatus.FAILED);
+		// 이미 끝난 워커는 건드리지 않는다
+		assertThat(statusOf(cleaned, worker1)).isEqualTo(BatchStatus.COMPLETED);
+		assertThat(recapJobService.get(dead.getId()).failureMessages().get(0)).contains("비정상 종료");
+		// 정리 후: "실행 중"이 아니라서 다음 확인(발행 상태)까지 간다. 이 테스트에는 계산된 달이 없으므로 그 거절이 나온다
+		assertThatThrownBy(() -> recapJobService.startFileJob(MONTH))
+			.isInstanceOfSatisfying(CustomBusinessException.class,
+				e -> assertThat(e.getCode()).isEqualTo(UserRecapServiceCode.RECAP_NOT_CALCULATED));
+	}
+
+	private StepExecution startedStep(JobExecution execution, String name, BatchStatus status) {
+		StepExecution step = new StepExecution(name, execution);
+		step.setStatus(status);
+		step.setStartTime(LocalDateTime.now().minusMinutes(5));
+		jobRepository.add(step);
+		if (!status.isRunning()) {
+			step.setEndTime(LocalDateTime.now().minusMinutes(4));
+			jobRepository.update(step);
+		}
+		return step;
+	}
+
+	private BatchStatus statusOf(JobExecution execution, StepExecution step) {
+		return execution.getStepExecutions().stream()
+			.filter(s -> s.getId().equals(step.getId())).findFirst().orElseThrow().getStatus();
+	}
+
 	/** 서버가 뜬 직후와 같은 이벤트를 보낸다. 정리는 이 이벤트를 듣고 실행된다 */
 	private void publishApplicationReady() {
 		applicationContext.publishEvent(new ApplicationReadyEvent(

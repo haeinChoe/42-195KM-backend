@@ -2,7 +2,7 @@ package com._42195km.msa.userrecapservice.domain.model;
 
 /**
  * 한 달치 리캡 발행(RecapPublication)의 진행 단계. 앞으로만 나아가고, 계산 단계(CALCULATED)로만 되돌릴 수 있다(재계산).
- * 이번 단계에서는 계산 배치가 CALCULATED만 기록한다. 나머지는 파일 배치와 발송 배치가 이어서 쓴다.
+ * 계산 배치가 CALCULATED를, 파일 배치가 FILES_READY를 기록한다. DELIVERING과 COMPLETED는 발송 배치가 이어서 쓴다.
  */
 public enum PublicationStatus {
 	/** 리캡 계산이 끝나고 발송 대상(outbox)이 만들어졌다. 다시 계산해도 된다 */
@@ -13,6 +13,11 @@ public enum PublicationStatus {
 	DELIVERING,
 	/** 발송이 모두 끝났다. 재계산할 수 없다 */
 	COMPLETED;
+
+	/** 리캡 파일을 (다시) 만들 수 있는 단계. FILES_READY에서 다시 돌리면 빠진 파일만 채운다 */
+	public boolean canBuildFiles() {
+		return this == CALCULATED || this == FILES_READY;
+	}
 
 	/**
 	 * 발송이 시작됐는지. 시작된 뒤에 다시 계산하면 사용자가 받은 메일과 저장된 리캡이 달라지므로 재계산을 막는 기준이다.

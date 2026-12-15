@@ -1,6 +1,9 @@
 package com._42195km.msa.userrecapservice.infrastructure.persistence;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -9,7 +12,10 @@ import org.springframework.data.repository.query.Param;
 
 import com._42195km.msa.userrecapservice.domain.model.RecapDeliveryOutbox;
 
-/** outbox를 건건이 다루지 않고 SQL 한 문장으로 지우고 만든다. RecapPublicationWriterImpl만 쓴다 */
+/**
+ * outbox를 건건이 다루지 않고 SQL 한 문장으로 지우고 만들고(RecapPublicationWriterImpl), 파일 배치가 올린 행을 표시한다
+ * (RecapFileTargetRepositoryImpl). 같은 패키지의 이 두 구현만 쓴다
+ */
 interface JpaRecapDeliveryOutboxRepository extends JpaRepository<RecapDeliveryOutbox, Long> {
 
 	@Modifying(flushAutomatically = true)
@@ -30,4 +36,51 @@ interface JpaRecapDeliveryOutboxRepository extends JpaRepository<RecapDeliveryOu
 		""")
 	int insertForUsersWithRecap(@Param("publicationId") Long publicationId, @Param("targetMonth") String targetMonth,
 		@Param("status") String status, @Param("now") LocalDateTime now);
+
+	/** 파일을 올려야 할 행(file_uploaded_at이 비어 있는 행)의 id 범위. 행이 없으면 두 값이 모두 null이다 */
+	@Query(nativeQuery = true, value = """
+		select min(id) as minId, max(id) as maxId
+		from p_recap_delivery_outbox
+		where publication_id = :publicationId and file_uploaded_at is null
+		""")
+	PendingIdRange findPendingIdRange(@Param("publicationId") Long publicationId);
+
+	@Query(nativeQuery = true, value = """
+		select count(*) from p_recap_delivery_outbox
+		where publication_id = :publicationId and file_uploaded_at is null
+		""")
+	long countPending(@Param("publicationId") Long publicationId);
+
+	/**
+	 * 한 구간에서 올릴 행을 id 순으로 한 쪽 읽는다(키셋). 인덱스 (publication_id, id)로 id > :afterId 지점부터 읽기 시작해
+	 * file_uploaded_at이 빈 행만 limit건 모으면 멈춘다.
+	 */
+	@Query(nativeQuery = true, value = """
+		select id as id, user_id as userId from p_recap_delivery_outbox
+		where publication_id = :publicationId and id > :afterId and id <= :maxId and file_uploaded_at is null
+		order by id
+		limit :limit
+		""")
+	List<PendingRow> findPendingRows(@Param("publicationId") Long publicationId, @Param("afterId") Long afterId,
+		@Param("maxId") Long maxId, @Param("limit") int limit);
+
+	/** 한 번에 올리는 묶음(배치)의 행을 SQL 한 문장으로 표시한다. updated_at은 네이티브 SQL이라 @UpdateTimestamp가 동작하지 않으므로 직접 쓴다 */
+	@Modifying(flushAutomatically = true)
+	@Query(nativeQuery = true, value = """
+		update p_recap_delivery_outbox set file_uploaded_at = :now, updated_at = :now
+		where id in (:ids)
+		""")
+	int markFilesUploaded(@Param("ids") Collection<Long> ids, @Param("now") LocalDateTime now);
+
+	interface PendingRow {
+		Long getId();
+
+		UUID getUserId();
+	}
+
+	interface PendingIdRange {
+		Long getMinId();
+
+		Long getMaxId();
+	}
 }

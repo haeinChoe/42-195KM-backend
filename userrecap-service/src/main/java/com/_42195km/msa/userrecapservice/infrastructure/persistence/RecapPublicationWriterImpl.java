@@ -11,6 +11,7 @@ import com._42195km.msa.userrecapservice.application.exception.UserRecapServiceC
 import com._42195km.msa.userrecapservice.domain.model.DeliveryStatus;
 import com._42195km.msa.userrecapservice.domain.model.PublicationStatus;
 import com._42195km.msa.userrecapservice.domain.model.RecapPublication;
+import com._42195km.msa.userrecapservice.domain.repository.RecapFileTargetRepository;
 import com._42195km.msa.userrecapservice.domain.repository.RecapPublicationWriter;
 
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ public class RecapPublicationWriterImpl implements RecapPublicationWriter {
 
 	private final JpaRecapPublicationRepository publicationRepository;
 	private final JpaRecapDeliveryOutboxRepository outboxRepository;
+	private final RecapFileTargetRepository fileTargetRepository;
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -48,6 +50,28 @@ public class RecapPublicationWriterImpl implements RecapPublicationWriter {
 
 		publication.markCalculated(recipientCount, now);
 		return recipientCount;
+	}
+
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void markFilesReady(String targetMonth) {
+		// 행을 만들지 않고 잠근다: 계산되지 않은 달에 빈 발행을 만들어 FILES_READY로 만들면 안 된다
+		RecapPublication publication = publicationRepository.findByTargetMonthForUpdate(targetMonth)
+			.orElseThrow(() -> CustomBusinessException.from(UserRecapServiceCode.RECAP_NOT_CALCULATED));
+		PublicationStatus status = publication.getStatus();
+		if (status.isDeliveryStarted()) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_DELIVERY_ALREADY_STARTED);
+		}
+		if (status == PublicationStatus.FILES_READY) {
+			return;
+		}
+		// 잠금을 잡은 뒤에 세어야 한다. 잠그기 전에 센 값은 재계산이 그 사이에 outbox를 바꿔도 알 수 없다
+		long pending = fileTargetRepository.countPending(publication.getId());
+		if (pending > 0) {
+			throw new IllegalStateException("리캡 파일이 아직 올라가지 않은 발송 대상이 " + pending + "건 남아 있어 "
+				+ "FILES_READY로 바꾸지 않았습니다 (처리 도중 재계산되었거나 일부 사용자의 리캡이 없을 수 있습니다): " + targetMonth);
+		}
+		publication.markFilesReady(LocalDateTime.now());
 	}
 
 	/** 행을 만들고(없으면) 잠근 뒤, 발송이 시작된 달이면 거절한다. 거절하면 호출한 트랜잭션이 롤백된다 */

@@ -22,11 +22,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.Job;
 import org.springframework.batch.core.JobExecution;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.test.JobLauncherTestUtils;
 import org.springframework.batch.test.context.SpringBatchTest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -56,6 +58,12 @@ class RecapPublicationTest {
 
 	@Autowired
 	private JobLauncherTestUtils jobLauncherTestUtils;
+
+	/** 잡이 둘(recapJob, recapFileJob)이라 JobLauncherTestUtils가 어느 잡을 돌릴지 스스로 정하지 못한다. 계산 잡을 지정한다 */
+	@Autowired
+	void selectRecapJob(JobLauncherTestUtils utils, @Qualifier("recapJob") Job recapJob) {
+		utils.setJob(recapJob);
+	}
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;

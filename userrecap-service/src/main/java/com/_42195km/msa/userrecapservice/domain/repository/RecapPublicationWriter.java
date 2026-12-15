@@ -15,6 +15,22 @@ public interface RecapPublicationWriter {
 	void lockForRecalculation(String targetMonth);
 
 	/**
+	 * 모든 사용자의 리캡 파일이 올라갔으면 발행을 FILES_READY로 바꾼다. 파일 배치의 마지막 단계가 부른다.
+	 *
+	 * <p>발행 행을 잠근 뒤 판단하므로 재계산과 겹치지 않는다. 재계산은 같은 행을 잠그고 상태를 CALCULATED로 되돌리면서
+	 * outbox를 새 행(파일 미표시)으로 바꾸는데, 이 메서드는 그 앞에서 끝나거나(재계산이 기다린다) 그 뒤에 실행되어
+	 * 새 행이 아직 표시되지 않은 것을 보고 거절한다. 그래서 낡은 파일이 올라간 채 FILES_READY가 되는 일이 없다.</p>
+	 *
+	 * <ul>
+	 *   <li>발행이 없으면 409 비즈니스 예외(RECAP_NOT_CALCULATED)</li>
+	 *   <li>발송이 시작됐으면 409 비즈니스 예외(RECAP_DELIVERY_ALREADY_STARTED)</li>
+	 *   <li>이미 FILES_READY이면 아무것도 하지 않는다</li>
+	 *   <li>CALCULATED인데 파일을 올리지 못한 outbox 행이 남았으면 IllegalStateException(남은 수를 메시지에 담는다)</li>
+	 * </ul>
+	 */
+	void markFilesReady(String targetMonth);
+
+	/**
 	 * 해당 월의 outbox를 지우고, 그 달에 리캡이 있는 사용자마다 PENDING 행을 한 번에 만든다.
 	 * 발행 행은 CALCULATED 상태, 새 발송 대상 수, 새 갱신 시각으로 바꾼다.
 	 * 리캡을 이미 저장한 뒤에 불러야 한다(저장된 리캡에서 사용자를 뽑는다).

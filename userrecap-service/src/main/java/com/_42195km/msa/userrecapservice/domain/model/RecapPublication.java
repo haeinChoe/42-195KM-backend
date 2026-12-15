@@ -58,6 +58,12 @@ public class RecapPublication {
 	@Column(name = "updated_at", nullable = false)
 	private LocalDateTime updatedAt;
 
+	/** 사용자별 리캡 파일이 모두 올라갔다. 발송 단계가 이 상태를 보고 시작한다 */
+	public void markFilesReady(LocalDateTime now) {
+		this.status = PublicationStatus.FILES_READY;
+		this.updatedAt = now;
+	}
+
 	/** 다시 계산한 결과로 되돌린다: 계산 단계 상태, 새 발송 대상 수, 갱신 시각 */
 	public void markCalculated(int recipientCount, LocalDateTime now) {
 		this.status = PublicationStatus.CALCULATED;

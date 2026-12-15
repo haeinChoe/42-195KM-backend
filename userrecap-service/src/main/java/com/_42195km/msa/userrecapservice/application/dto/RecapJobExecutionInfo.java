@@ -20,21 +20,29 @@ public record RecapJobExecutionInfo(
 	List<StepInfo> steps
 ) {
 
-	/** 모든 step의 읽은 건수 합 */
+	/** 모든 step의 읽은 건수 합 (파티션 워커 step은 매니저 step이 이미 합산했으므로 뺀다) */
 	public long readCount() {
-		return steps.stream().mapToLong(StepInfo::readCount).sum();
+		return countedSteps().mapToLong(StepInfo::readCount).sum();
 	}
 
-	/** 모든 step의 쓴 건수 합 */
+	/** 모든 step의 쓴 건수 합 (파티션 워커 step은 뺀다) */
 	public long writeCount() {
-		return steps.stream().mapToLong(StepInfo::writeCount).sum();
+		return countedSteps().mapToLong(StepInfo::writeCount).sum();
 	}
 
-	/** 모든 step의 read, write, process skip 합 */
+	/** 모든 step의 read, write, process skip 합 (파티션 워커 step은 뺀다) */
 	public long skipCount() {
-		return steps.stream()
+		return countedSteps()
 			.mapToLong(s -> s.readSkipCount() + s.writeSkipCount() + s.processSkipCount())
 			.sum();
+	}
+
+	/**
+	 * 파티션을 쓰는 잡(recapFileJob)은 워커 step 실행("recapFileWorkerStep:partition0" 등)도 steps에 나온다.
+	 * 매니저 step(recapFileUploadStep)의 카운트가 워커들의 합이므로 둘을 다 더하면 두 배가 된다. 워커 step은 이름에 ':'가 있다.
+	 */
+	private java.util.stream.Stream<StepInfo> countedSteps() {
+		return steps.stream().filter(s -> !s.stepName().contains(":"));
 	}
 
 	public record StepInfo(

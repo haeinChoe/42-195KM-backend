@@ -17,6 +17,7 @@ import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.batch.core.launch.support.TaskExecutorJobLauncher;
 import org.springframework.batch.core.repository.JobExecutionAlreadyRunningException;
 import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 
@@ -24,11 +25,14 @@ import com._42195km.msa.common.exception.CustomBusinessException;
 import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo;
 import com._42195km.msa.userrecapservice.application.dto.RecapJobExecutionInfo.StepInfo;
 import com._42195km.msa.userrecapservice.application.exception.UserRecapServiceCode;
+import com._42195km.msa.userrecapservice.application.service.RecapFileJobGuard;
 import com._42195km.msa.userrecapservice.application.service.RecapJobService;
 import com._42195km.msa.userrecapservice.application.service.TargetMonth;
 import com._42195km.msa.userrecapservice.domain.model.PublicationStatus;
 import com._42195km.msa.userrecapservice.domain.model.RecapPublication;
 import com._42195km.msa.userrecapservice.domain.repository.RecapPublicationRepository;
+import com._42195km.msa.userrecapservice.infrastructure.job.config.PeriodicRecapJobConfig;
+import com._42195km.msa.userrecapservice.infrastructure.job.config.RecapFileJobConfig;
 
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -37,7 +41,8 @@ import lombok.extern.slf4j.Slf4j;
  * recapJob을 API 요청에서 시작한다.
  *
  * <p>Spring Boot가 만드는 기본 JobLauncher는 호출한 스레드에서 작업을 끝까지 실행하므로 요청이 작업이 끝날 때까지 막힌다.
- * 그래서 이 클래스가 전용 스레드 풀을 쓰는 TaskExecutorJobLauncher를 따로 가진다.
+ * 그래서 이 클래스가 전용 스레드 풀을 쓰는 TaskExecutorJobLauncher를 따로 가진다. 리캡 계산 잡(recapJob)과 파일 잡(recapFileJob)이
+ * 같은 launcher, 같은 락을 쓴다. 그래야 "같은 달의 계산이 도는 중에 파일 작업을 시작하는" 요청도 같은 확인으로 막을 수 있다.
  * 이 launcher와 풀은 빈으로 등록하지 않는다. 등록하면 기본 JobLauncher와 타입이 겹쳐 스케줄러의 주입이 모호해지고,
  * Executor 빈이 생기면 Spring Boot의 기본 applicationTaskExecutor도 사라지기 때문이다.
  * 스케줄러(RecapJobScheduler)도 JobLauncher를 직접 쓰지 않고 이 서비스의 start()로 시작한다. 그래야 수동 실행과 예약 실행이
@@ -47,18 +52,22 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class BatchRecapJobService implements RecapJobService {
 
-	private static final String JOB_NAME = "recapJob";
+	private static final String JOB_NAME = PeriodicRecapJobConfig.JOB_NAME;
+	private static final String FILE_JOB_NAME = RecapFileJobConfig.JOB_NAME;
 	private static final String TARGET_MONTH = "targetMonth";
 
 	private final Job recapJob;
+	private final Job recapFileJob;
 	private final JobExplorer jobExplorer;
 	private final ThreadPoolTaskExecutor executor;
 	private final JobLauncher asyncJobLauncher;
 	private final RecapPublicationRepository publicationRepository;
 
-	public BatchRecapJobService(Job recapJob, JobRepository jobRepository, JobExplorer jobExplorer,
-		RecapPublicationRepository publicationRepository) throws Exception {
+	public BatchRecapJobService(@Qualifier("recapJob") Job recapJob, @Qualifier("recapFileJob") Job recapFileJob,
+		JobRepository jobRepository, JobExplorer jobExplorer, RecapPublicationRepository publicationRepository)
+		throws Exception {
 		this.recapJob = recapJob;
+		this.recapFileJob = recapFileJob;
 		this.jobExplorer = jobExplorer;
 		this.publicationRepository = publicationRepository;
 
@@ -93,7 +102,7 @@ public class BatchRecapJobService implements RecapJobService {
 	@Override
 	public synchronized RecapJobExecutionInfo start(String targetMonth) {
 		String month = TargetMonth.validate(targetMonth);
-		if (isRunning(month)) {
+		if (isRunning(JOB_NAME, month)) {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
 		}
 		// 발송이 시작된 달을 다시 계산하면 사용자가 받은 메일과 저장된 리캡이 달라지므로 작업을 만들기 전에 거절한다.
@@ -102,6 +111,31 @@ public class BatchRecapJobService implements RecapJobService {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_ALREADY_DELIVERED);
 		}
 
+		JobExecution execution = launch(recapJob, month, UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
+		return get(execution.getId());
+	}
+
+	/**
+	 * 파일 작업도 계산 작업과 같은 락 안에서 확인하고 시작한다. 확인 순서: 같은 달의 파일 작업이 도는 중 -> 같은 달의 계산이 도는 중 ->
+	 * 발행 상태. 계산이 도는 중이면 발행이 아직 없거나 곧 바뀔 것이므로 상태보다 먼저 알려야 원인이 맞는다.
+	 * 발행 상태 확인은 잠그지 않고 읽기만 한다. 바로 뒤에 상태가 바뀌는 경우는 작업의 첫 단계와 마지막 단계(잠그고 확인)가 다시 막는다.
+	 */
+	@Override
+	public synchronized RecapJobExecutionInfo startFileJob(String targetMonth) {
+		String month = TargetMonth.validate(targetMonth);
+		if (isRunning(FILE_JOB_NAME, month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_FILE_JOB_ALREADY_RUNNING);
+		}
+		if (isRunning(JOB_NAME, month)) {
+			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
+		}
+		RecapFileJobGuard.requireBuildable(publicationRepository.findByTargetMonth(month));
+
+		JobExecution execution = launch(recapFileJob, month, UserRecapServiceCode.RECAP_FILE_JOB_ALREADY_RUNNING);
+		return get(execution.getId());
+	}
+
+	private JobExecution launch(Job job, String month, UserRecapServiceCode alreadyRunning) {
 		// 스케줄러와 같은 방식으로 time 파라미터를 더해, 같은 달도 몇 번이든 새 실행으로 시작할 수 있다
 		JobParameters parameters = new JobParametersBuilder()
 			.addString(TARGET_MONTH, month)
@@ -110,14 +144,14 @@ public class BatchRecapJobService implements RecapJobService {
 		JobExecution execution;
 		try {
 			// 실행 정보만 만들어 저장하고 바로 돌아온다. 실제 작업은 스레드 풀에서 돈다
-			execution = asyncJobLauncher.run(recapJob, parameters);
+			execution = asyncJobLauncher.run(job, parameters);
 		} catch (JobExecutionAlreadyRunningException e) {
-			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_ALREADY_RUNNING);
+			throw CustomBusinessException.from(alreadyRunning);
 		} catch (JobExecutionException e) {
-			throw new IllegalStateException("리캡 작업을 시작하지 못했습니다: " + month, e);
+			throw new IllegalStateException(job.getName() + " 작업을 시작하지 못했습니다: " + month, e);
 		}
-		log.info("recapJob 시작 요청: targetMonth={}, jobExecutionId={}", month, execution.getId());
-		return get(execution.getId());
+		log.info("{} 시작 요청: targetMonth={}, jobExecutionId={}", job.getName(), month, execution.getId());
+		return execution;
 	}
 
 	/**
@@ -125,8 +159,8 @@ public class BatchRecapJobService implements RecapJobService {
 	 * Spring Batch 5.2의 findRunningJobExecutions는 상태가 STARTING, STARTED, STOPPING인 실행을 돌려주므로,
 	 * 스레드 풀 대기열에서 아직 시작하지 못한 실행(STARTING)도 "실행 중"으로 센다.
 	 */
-	private boolean isRunning(String month) {
-		return jobExplorer.findRunningJobExecutions(JOB_NAME).stream()
+	private boolean isRunning(String jobName, String month) {
+		return jobExplorer.findRunningJobExecutions(jobName).stream()
 			.anyMatch(e -> month.equals(e.getJobParameters().getString(TARGET_MONTH)));
 	}
 
@@ -141,10 +175,14 @@ public class BatchRecapJobService implements RecapJobService {
 	public RecapJobExecutionInfo get(long jobExecutionId) {
 		// JobExplorer는 DB에서 읽은 시점의 사본을 돌려주므로 돌고 있는 작업과 동시에 읽어도 안전하다
 		JobExecution execution = jobExplorer.getJobExecution(jobExecutionId);
-		if (execution == null || !JOB_NAME.equals(execution.getJobInstance().getJobName())) {
+		if (execution == null || !isRecapJob(execution.getJobInstance().getJobName())) {
 			throw CustomBusinessException.from(UserRecapServiceCode.RECAP_JOB_EXECUTION_NOT_FOUND);
 		}
 		return toInfo(execution);
+	}
+
+	private static boolean isRecapJob(String jobName) {
+		return JOB_NAME.equals(jobName) || FILE_JOB_NAME.equals(jobName);
 	}
 
 	private RecapJobExecutionInfo toInfo(JobExecution execution) {
