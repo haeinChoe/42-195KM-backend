@@ -41,6 +41,10 @@ USER_URL=http://localhost:19003 AUTH_URL=http://localhost:19027 RUNNING_RECORD_U
 리캡 시나리오는 MASTER와 NORMAL 사용자를 가입시키고, 이번 달에 러닝 기록을 만든 뒤 작업을 시작(202)해 끝날 때까지 폴링하고
 (러닝 기록의 `createdAt`은 서버가 "지금"으로 정하므로 대상 월은 이번 달(서울 시간대)이다), 리캡 조회, 같은 달 재실행(결과 교체),
 권한 오류(403), 없는 실행(404), 같은 달 동시 시작(409)을 확인한다.
+그 달의 파일 작업(`POST /api/v1/app/userRecaps/jobs/files`)도 확인한다: 권한·입력 오류, 계산되지 않은 달(409 `RECAP_NOT_CALCULATED`),
+작업 시작·폴링(step 구성, 파티션 합계), 같은 달 다시 시작(올릴 파일이 없어야 한다). 이 성공 경로는 userrecap-service가 S3에
+접속할 수 있어야 한다(`RECAP_FILE_BUCKET`, 로컬 에뮬레이터면 `RECAP_FILE_S3_ENDPOINT` 등. `userrecap-service/src/main/resources/application.yml`
+참고). 파일 작업의 같은 달 동시 시작(409 `RECAP_FILE_JOB_ALREADY_RUNNING`)은 작업이 너무 빨리 끝나 겹치지 않을 수 있어 시나리오에서 뺐다
 잘못된 JSON, UUID가 아닌 id, 없는 파라미터, 잘못된 메서드·Content-Type·경로처럼 예전에는 Spring 기본 본문으로 나오던 오류도 모두 envelope인지 (`code` 포함) 확인한다. 409는 요청 4개를 동시에 보내 작업이 도는 동안 겹치게 하는
 방식이라 이론상 겹치지 않을 수 있어서 최대 3번 다시 시도한다.
 백엔드를 고치면서 응답이 바뀌면 이 검증이 실패하므로, 그때 계약을 같이 고친다 (PR에서 한 번에).

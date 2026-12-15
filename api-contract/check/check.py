@@ -372,6 +372,55 @@ def recap_scenario(normal, name):
                   ident(normal)).json()["data"]["months"]
     assert months.count(month) == 1, f"month duplicated after re-run: {months}"
 
+    # ----- 파일 작업(2단계) -----
+    file_job_scenario(master, normal, month)
+
+
+def file_job_scenario(master, normal, month):
+    """파일 작업: 계산이 끝난 달에만 시작한다. 성공 경로는 userrecap-service가 S3에 접속할 수 있어야 한다."""
+    j = {"Content-Type": "application/json"}
+    jobs = "/api/v1/app/userRecaps/jobs"
+    file_jobs = jobs + "/files"
+    if RECAP_VIA_GATEWAY:
+        call(RECAP, "startRecapFileJob", "no token (gateway 401)", "POST", file_jobs, 401, j, json={"targetMonth": month})
+    call(RECAP, "startRecapFileJob", "NORMAL user (403)", "POST", file_jobs, 403, {**j, **ident(normal)},
+         json={"targetMonth": month})
+    call(RECAP, "startRecapFileJob", "month 13 (400 RECAP_INVALID_TARGET_MONTH)", "POST", file_jobs, 400,
+         {**j, **ident(master)}, code="RECAP_INVALID_TARGET_MONTH", json={"targetMonth": "2026-13"})
+    call(RECAP, "startRecapFileJob", "malformed JSON (COM_012)", "POST", file_jobs, 400, {**j, **ident(master)},
+         code="COM_012", data="{bad")
+    call(RECAP, "startRecapFileJob", "month never calculated (409 RECAP_NOT_CALCULATED)", "POST", file_jobs, 409,
+         {**j, **ident(master)}, code="RECAP_NOT_CALCULATED", json={"targetMonth": "2020-01"})
+    first_files = run_file_job(master, month)
+    assert first_files["steps"][1]["readCount"] >= 1, "the month has at least the NORMAL user's recap"
+    # 같은 달 다시: 모든 파일이 이미 올라갔으므로(FILES_READY) 올리는 것이 없다
+    again_files = run_file_job(master, month)
+    assert again_files["jobExecutionId"] != first_files["jobExecutionId"]
+    assert again_files["steps"][1]["readCount"] == 0, "FILES_READY re-run must not upload again"
+
+
+def run_file_job(master, month):
+    """파일 작업을 시작(202)하고 끝날 때까지 상태 조회 API로 폴링한다. 끝난 실행 정보(data)를 돌려준다."""
+    jobs = "/api/v1/app/userRecaps/jobs"
+    started = call(RECAP, "startRecapFileJob", f"start {month}", "POST", jobs + "/files", 202,
+                   {"Content-Type": "application/json", **ident(master)}, json={"targetMonth": month})
+    job = started.json()["data"]
+    assert started.json()["code"] == "RECAP_FILE_JOB_ACCEPTED", started.text
+    assert started.headers["Location"] == f"{jobs}/{job['jobExecutionId']}", "Location is not the status URL"
+    assert job["jobName"] == "recapFileJob" and job["targetMonth"] == month, "202 body does not echo the job"
+    data = wait_until_done(master, job["jobExecutionId"])
+    assert data["status"] == "COMPLETED", f"file job ended {data['status']}: {data.get('failureMessages')}"
+    names = [st["stepName"] for st in data["steps"]]
+    assert names[:2] == ["recapFilePrepareStep", "recapFileUploadStep"] and names[-1] == "recapFileCompleteStep", names
+    assert all(n.startswith("recapFileWorkerStep:partition") for n in names[2:-1]), names
+    upload = data["steps"][1]
+    assert upload["readCount"] == upload["writeCount"], "every read recipient must be written (uploaded)"
+    # 파티션 워커 step은 매니저 step이 합산하므로 job 합계는 매니저의 값과 같다 (두 번 세지 않는다)
+    assert data["readCount"] == upload["readCount"] and data["writeCount"] == upload["writeCount"], data
+    for field in ("createTime", "startTime", "endTime", "lastUpdated"):
+        assert data[field].endswith("+09:00"), f"{field} is not a Seoul time with offset: {data[field]}"
+    return data
+
 
 def coverage():
     """계약의 operation과 시나리오를 맞춰 본다: 구현된 operation은 모두 시나리오가 있어야 한다."""
