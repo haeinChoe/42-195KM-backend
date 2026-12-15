@@ -453,6 +453,58 @@ paths:
                 code: RECAP_NOT_CALCULATED
                 message: 해당 월의 리캡이 아직 계산되지 않았습니다.
                 status: 409
+  /api/v1/app/userRecaps/jobs/deliveries:
+    post:
+      tags: [Recap batch (admin)]
+      operationId: startRecapDeliveryJob
+      summary: 월간 리캡 메일 발송 작업 시작 (비동기)
+      description: |
+        컨트롤러 메서드를 `@CheckPermission(roles = {"MASTER"})`로 보호한다.
+        파일 준비가 끝난 달(`FILES_READY`) 또는 재발송/실패 복구가 필요한 달(`DELIVERING`)의 발송 대기열(`outbox`)을 소비해
+        메일(고정 열람 링크 포함)을 발송하는 `recapDeliveryJob`을 시작한다.
+        `retryFailed=true`이면 이전 실행에서 `FAILED`로 남은 대상도 다시 보낸다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartRecapDeliveryJobRequest'
+      responses:
+        '202':
+          description: 작업이 비동기로 시작되었다 (`RECAP_DELIVERY_JOB_ACCEPTED`)
+          headers:
+            Location:
+              description: 작업 상태를 읽을 위치 (`/api/v1/app/userRecaps/jobs/{jobExecutionId}`)
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecapJobAcceptedEnvelope'
+        '400':
+          description: '`targetMonth`가 없거나 `yyyy-MM` 형식이 아니다(`RECAP_INVALID_TARGET_MONTH`)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: |
+            지금 시작할 수 없다. `code`로 구분한다.
+            - `RECAP_DELIVERY_JOB_ALREADY_RUNNING`: 같은 `targetMonth`의 발송 작업이 이미 실행 중이다.
+            - `RECAP_FILE_JOB_ALREADY_RUNNING`: 같은 `targetMonth`의 파일 작업이 이미 실행 중이다.
+            - `RECAP_JOB_ALREADY_RUNNING`: 같은 `targetMonth`의 계산 작업이 이미 실행 중이다.
+            - `RECAP_NOT_CALCULATED`: 그 달의 리캡이 아직 계산되지 않았다.
+            - `RECAP_FILES_NOT_READY`: 파일 작업이 아직 끝나지 않았다(`CALCULATED`).
+            - `RECAP_DELIVERY_ALREADY_COMPLETED`: 발송이 이미 모두 완료(`COMPLETED`)되었다.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorResponse'
   /api/v1/app/userRecaps/jobs/{jobExecutionId}:
     get:
       tags: [Recap batch (admin)]
@@ -1147,6 +1199,20 @@ components:
           description: 계산할 월, `yyyy-MM`(job 파라미터 `targetMonth`). 1일 00:00(포함)부터 다음 달 1일 00:00(미포함) 사이에 생성된 기록을 사용한다.
           pattern: '^\d{4}-(0[1-9]|1[0-2])$'
           example: 2026-11
+    StartRecapDeliveryJobRequest:
+      type: object
+      additionalProperties: false
+      required: [targetMonth]
+      properties:
+        targetMonth:
+          type: string
+          description: 발송할 월, `yyyy-MM`
+          pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+          example: 2026-11
+        retryFailed:
+          type: boolean
+          default: false
+          description: true이면 이전 발송에서 FAILED로 남은 대상까지 재시도한다.
     BatchStatus:
       type: string
       description: Spring Batch의 `BatchStatus`
@@ -1172,8 +1238,8 @@ components:
           example: 17
         jobName:
           type: string
-          description: '`recapJob`(계산) 또는 `recapFileJob`(파일)'
-          enum: [recapJob, recapFileJob]
+          description: '`recapJob`(계산), `recapFileJob`(파일), `recapDeliveryJob`(발송)'
+          enum: [recapJob, recapFileJob, recapDeliveryJob]
           example: recapJob
         targetMonth:
           type: string
@@ -1247,8 +1313,8 @@ components:
           example: 17
         jobName:
           type: string
-          description: '`recapJob`(계산) 또는 `recapFileJob`(파일)'
-          enum: [recapJob, recapFileJob]
+          description: '`recapJob`(계산), `recapFileJob`(파일), `recapDeliveryJob`(발송)'
+          enum: [recapJob, recapFileJob, recapDeliveryJob]
           example: recapJob
         targetMonth:
           type: string
