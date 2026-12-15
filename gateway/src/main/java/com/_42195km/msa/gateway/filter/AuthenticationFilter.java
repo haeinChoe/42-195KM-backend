@@ -95,7 +95,17 @@ public class AuthenticationFilter implements GlobalFilter {
 			path.equals("/api/v1/users") ||    // 회원가입
 			path.equals("/api/v1/auths") ||
 			path.startsWith("/swagger-ui") || // Swagger UI
-			path.startsWith("/v3/api-docs"); // Swagger API Docs
+			path.startsWith("/v3/api-docs") || // Swagger API Docs
+			isPublicRecapLinkPath(path, method); // 메일 리캡 열람 고정 링크(토큰 자체가 인증 수단)
+	}
+
+	private boolean isPublicRecapLinkPath(String path, String method) {
+		String prefix = "/api/v1/userRecaps/links/";
+		if (!"GET".equals(method) || !path.startsWith(prefix)) {
+			return false;
+		}
+		String tokenSegment = path.substring(prefix.length());
+		return !tokenSegment.isEmpty() && !tokenSegment.contains("/") && !tokenSegment.contains("..");
 	}
 
 }
