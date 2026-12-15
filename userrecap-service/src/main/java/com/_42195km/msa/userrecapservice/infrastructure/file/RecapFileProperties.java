@@ -12,13 +12,15 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param s3 S3 접속 설정
  * @param gridSize 파티션 수(= 동시에 파일을 올리는 워커 수). 워커는 S3 업로드 중 DB 연결을 잡지 않고 읽기와 표시 때만 짧게 쓴다.
- *                 그래서 풀 크기에 직접 묶이지 않지만, 풀보다 크게 두면 읽기와 표시가 연결을 서로 기다릴 수 있다
+ *                 그래서 풀 크기에 직접 묶이지 않지만, 풀보다 크게 두면 읽기와 표시가 연결을 서로 기다릴 수 있다.
+ *                 기본값 8은 0.5 vCPU·1GB 환경(S3 지연 0/20/50ms) 측정에서 5만 명 10분 이내(83.3건/초) 목표를 넘는 최소 2의 거듭제곱이다
+ *                 (50ms 지연 시 grid 4는 76.7건/초로 미달, grid 8은 153.3건/초)
  * @param chunkSize 한 묶음(워커의 tasklet 한 번)으로 읽고(리캡 조회 쿼리 1번), 올리고, 표시(UPDATE 1번)하는 사용자 수
  */
 @ConfigurationProperties(prefix = "recap.file")
 public record RecapFileProperties(
 	@DefaultValue S3 s3,
-	@DefaultValue("4") int gridSize,
+	@DefaultValue("8") int gridSize,
 	@DefaultValue("100") int chunkSize
 ) {
 

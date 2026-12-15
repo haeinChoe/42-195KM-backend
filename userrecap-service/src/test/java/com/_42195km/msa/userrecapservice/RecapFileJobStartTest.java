@@ -89,6 +89,9 @@ class RecapFileJobStartTest {
 	@Qualifier("recapFileJob")
 	private Job recapFileJob;
 
+	@Autowired
+	private RecapFileProperties fileProperties;
+
 	@MockitoSpyBean
 	private RecapFileStorage storage;
 
@@ -267,9 +270,10 @@ class RecapFileJobStartTest {
 			.andExpect(jsonPath("$.data.readCount").value(users))
 			.andExpect(jsonPath("$.data.writeCount").value(users))
 			.andReturn().getResponse().getContentAsString();
-		// 파티션 워커 step 4개도 목록에 나온다
+		// 파티션 워커 step(설정된 gridSize개)도 목록에 나온다
 		List<String> stepNames = JsonPath.read(body, "$.data.steps[*].stepName");
-		assertThat(stepNames.stream().filter(n -> n.startsWith("recapFileWorkerStep:partition"))).hasSize(4);
+		assertThat(stepNames.stream().filter(n -> n.startsWith("recapFileWorkerStep:partition")))
+			.hasSize(fileProperties.gridSize());
 		assertThat(FlociS3Config.listKeys("recaps/")).hasSize(users);
 	}
 
