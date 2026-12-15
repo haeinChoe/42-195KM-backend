@@ -79,4 +79,29 @@ class AuthenticationFilterTest {
 		assertThat(authCalls.get()).isEqualTo(1 + rejectedPaths.length);
 		verify(chain, never()).filter(any());
 	}
+
+	@Test
+	@DisplayName("내부 전용 경로(/internal/** 및 /*/internal/**)는 토큰 유무와 무관하게 403으로 차단한다")
+	void blocksInternalPathsWithForbidden() {
+		String[] internalPaths = {
+			"/internal/users/emails",
+			"/user-service/internal/users/emails",
+			"/user-service/internal",
+			"/userrecap-service/internal/test"
+		};
+
+		for (String path : internalPaths) {
+			MockServerWebExchange withoutToken = MockServerWebExchange.from(MockServerHttpRequest.post(path).build());
+			filter.filter(withoutToken, chain).block();
+			assertThat(withoutToken.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+
+			MockServerWebExchange withToken = MockServerWebExchange.from(
+				MockServerHttpRequest.post(path).header("Authorization", "Bearer dummy").build());
+			filter.filter(withToken, chain).block();
+			assertThat(withToken.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+		}
+
+		assertThat(authCalls.get()).isZero();
+		verify(chain, never()).filter(any());
+	}
 }

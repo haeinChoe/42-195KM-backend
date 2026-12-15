@@ -33,6 +33,12 @@ public class AuthenticationFilter implements GlobalFilter {
 		String path = exchange.getRequest().getURI().getPath();
 		String method = exchange.getRequest().getMethod().name();
 
+		// 1-1) 내부 서비스 전용 경로(/internal/**, /*/internal/**)는 외부에서 무조건 차단
+		if (isInternalPath(path)) {
+			exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+			return exchange.getResponse().setComplete();
+		}
+
 		// 2) 인증 예외 경로 -> 필터 스킵
 		if (isAllowedPath(path, method)) {
 			return chain.filter(exchange);
@@ -85,6 +91,13 @@ public class AuthenticationFilter implements GlobalFilter {
 				exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
 				return exchange.getResponse().setComplete();
 			});
+	}
+
+	private boolean isInternalPath(String path) {
+		return path.equals("/internal")
+			|| path.startsWith("/internal/")
+			|| path.contains("/internal/")
+			|| path.endsWith("/internal");
 	}
 
 	// 인증 없이 통과시킬 경로
