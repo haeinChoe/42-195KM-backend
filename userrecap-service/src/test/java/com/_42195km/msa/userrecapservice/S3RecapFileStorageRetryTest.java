@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -102,7 +103,7 @@ class S3RecapFileStorageRetryTest {
 	private S3RecapFileStorage storage(int maxAttempts) {
 		RecapFileProperties properties = new RecapFileProperties(
 			new RecapFileProperties.S3("bucket-x", "ap-northeast-2", "http://127.0.0.1:" + server.getAddress().getPort(),
-				true, "test", "test", maxAttempts), 4, 100);
+				true, "test", "test", maxAttempts), 4, 100, Duration.ofMinutes(5), Duration.ofDays(30));
 		client = S3ClientFactory.create(properties.s3());
 		return new S3RecapFileStorage(client, properties);
 	}

@@ -25,6 +25,8 @@ public enum UserRecapServiceCode implements ServiceCode {
 	RECAP_DELIVERY_ALREADY_STARTED("RECAP_DELIVERY_ALREADY_STARTED", "해당 월은 이미 발송이 시작되어 리캡 파일을 다시 만들 수 없습니다.", HttpStatus.CONFLICT),
 	RECAP_JOB_EXECUTION_NOT_FOUND("RECAP_JOB_EXECUTION_NOT_FOUND", "존재하지 않는 리캡 작업입니다.", HttpStatus.NOT_FOUND),
 	USER_RECAP_NOT_FOUND("USER_RECAP_NOT_FOUND", "해당 월의 리캡이 없습니다.", HttpStatus.NOT_FOUND),
+	RECAP_LINK_NOT_FOUND("RECAP_LINK_NOT_FOUND", "유효하지 않은 리캡 열람 링크입니다.", HttpStatus.NOT_FOUND),
+	RECAP_LINK_EXPIRED("RECAP_LINK_EXPIRED", "만료된 리캡 열람 링크입니다.", HttpStatus.GONE),
 	;
 
 	private final String code;

@@ -36,6 +36,7 @@ final class RecapFileFixture {
 	}
 
 	void clearAll() {
+		jdbc.update("delete from p_recap_link");
 		jdbc.update("delete from p_recap_delivery_outbox");
 		jdbc.update("delete from p_recap_publication");
 		jdbc.update("delete from p_recap");

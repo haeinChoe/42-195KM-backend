@@ -1,10 +1,15 @@
 package com._42195km.msa.userrecapservice.infrastructure.file;
 
+import java.time.Clock;
+
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import com._42195km.msa.userrecapservice.application.service.RecapTimeZone;
+
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /**
  * 리캡 파일 업로드에 쓰는 S3 클라이언트.
@@ -20,5 +25,15 @@ public class RecapFileConfig {
 	@Bean(destroyMethod = "close")
 	public S3Client recapS3Client(RecapFileProperties properties) {
 		return S3ClientFactory.create(properties.s3());
+	}
+
+	@Bean(destroyMethod = "close")
+	public S3Presigner recapS3Presigner(RecapFileProperties properties) {
+		return S3ClientFactory.createPresigner(properties.s3());
+	}
+
+	@Bean
+	public Clock recapClock() {
+		return Clock.system(RecapTimeZone.SEOUL);
 	}
 }

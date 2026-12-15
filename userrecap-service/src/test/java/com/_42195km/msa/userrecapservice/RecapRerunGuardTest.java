@@ -90,6 +90,7 @@ class RecapRerunGuardTest {
 
 	@BeforeEach
 	void clean() {
+		jdbcTemplate.update("delete from p_recap_link");
 		jdbcTemplate.update("delete from p_recap_delivery_outbox");
 		jdbcTemplate.update("delete from p_recap_publication");
 		jdbcTemplate.update("delete from p_recap");

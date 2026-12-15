@@ -1,10 +1,12 @@
 package com._42195km.msa.userrecapservice.infrastructure.file;
 
+import java.time.Duration;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * 리캡 파일 작업(recapFileJob)의 설정. 접두사는 {@code recap.file}.
+ * 리캡 파일 작업(recapFileJob)과 열람 링크 발급의 설정. 접두사는 {@code recap.file}.
  *
  * <p>기본값을 코드에 둔 이유: 테스트는 src/test/resources/application.yml이 운영 application.yml을 대신 읽혀서
  * (같은 이름의 파일은 클래스패스에서 먼저 나온 하나만 읽힌다) 운영 파일의 기본값이 보이지 않는다.
@@ -16,12 +18,16 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *                 기본값 8은 0.5 vCPU·1GB 환경(S3 지연 0/20/50ms) 측정에서 5만 명 10분 이내(83.3건/초) 목표를 넘는 최소 2의 거듭제곱이다
  *                 (50ms 지연 시 grid 4는 76.7건/초로 미달, grid 8은 153.3건/초)
  * @param chunkSize 한 묶음(워커의 tasklet 한 번)으로 읽고(리캡 조회 쿼리 1번), 올리고, 표시(UPDATE 1번)하는 사용자 수
+ * @param presignedTtl 열람 링크 클릭 시 발급하는 S3 presigned GET URL 유효기간(기본 5분)
+ * @param linkTtl 메일에 담는 고정 열람 토큰의 유효기간(기본 30일)
  */
 @ConfigurationProperties(prefix = "recap.file")
 public record RecapFileProperties(
 	@DefaultValue S3 s3,
 	@DefaultValue("8") int gridSize,
-	@DefaultValue("100") int chunkSize
+	@DefaultValue("100") int chunkSize,
+	@DefaultValue("5m") Duration presignedTtl,
+	@DefaultValue("30d") Duration linkTtl
 ) {
 
 	public RecapFileProperties {
@@ -30,6 +36,12 @@ public record RecapFileProperties(
 		}
 		if (chunkSize < 1) {
 			throw new IllegalArgumentException("recap.file.chunk-size는 1 이상이어야 합니다: " + chunkSize);
+		}
+		if (presignedTtl == null || presignedTtl.isZero() || presignedTtl.isNegative()) {
+			throw new IllegalArgumentException("recap.file.presigned-ttl은 0보다 커야 합니다: " + presignedTtl);
+		}
+		if (linkTtl == null || linkTtl.isZero() || linkTtl.isNegative()) {
+			throw new IllegalArgumentException("recap.file.link-ttl은 0보다 커야 합니다: " + linkTtl);
 		}
 	}
 

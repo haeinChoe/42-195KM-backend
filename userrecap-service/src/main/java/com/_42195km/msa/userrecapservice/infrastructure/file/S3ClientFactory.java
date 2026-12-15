@@ -12,6 +12,8 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3ClientBuilder;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** 설정으로 S3Client를 만든다. 빈 설정(RecapFileConfig)과 테스트가 같은 방식으로 클라이언트를 만들도록 따로 뒀다 */
 public final class S3ClientFactory {
@@ -38,6 +40,22 @@ public final class S3ClientFactory {
 				.forcePathStyle(s3.pathStyleAccess());
 		} else if (s3.pathStyleAccess()) {
 			builder.forcePathStyle(true);
+		}
+		return builder.build();
+	}
+
+	/** presigned URL 서명용 클라이언트. S3Client와 같은 리전·자격 증명·엔드포인트·path-style 규칙을 쓴다 */
+	public static S3Presigner createPresigner(RecapFileProperties.S3 s3) {
+		S3Presigner.Builder builder = S3Presigner.builder()
+			.region(Region.of(s3.region()))
+			.credentialsProvider(credentials(s3));
+		if (s3.hasEndpoint()) {
+			builder.endpointOverride(URI.create(s3.endpoint()));
+		}
+		if (s3.pathStyleAccess()) {
+			builder.serviceConfiguration(S3Configuration.builder()
+				.pathStyleAccessEnabled(true)
+				.build());
 		}
 		return builder.build();
 	}

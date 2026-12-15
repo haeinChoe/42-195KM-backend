@@ -35,6 +35,8 @@ recap:
     # 0.5 vCPU·1GB(지연 50ms) 측정에서 5만 명 10분 목표(83.3건/초)를 넘는 최소 2의 거듭제곱 (grid 4=76.7/s 미달, grid 8=153.3/s)
     grid-size: ${RECAP_FILE_GRID_SIZE:8}
     chunk-size: ${RECAP_FILE_CHUNK_SIZE:100}
+    presigned-ttl: ${RECAP_FILE_PRESIGNED_TTL:5m}
+    link-ttl: ${RECAP_FILE_LINK_TTL:30d}
     s3:
       # 비어 있으면 리캡 파일 작업이 시작 단계에서 실패한다(서버 기동은 막지 않는다)
       bucket: ${RECAP_FILE_BUCKET:}

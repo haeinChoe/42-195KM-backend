@@ -208,7 +208,8 @@ class RecapFileJobStartTest {
 	@DisplayName("버킷이 설정되지 않았으면 첫 단계가 이유를 밝히고 멈춘다 (서버 기동은 막지 않는다)")
 	void prepareStepFailsClearlyWithoutBucket() throws Exception {
 		RecapFileProperties noBucket = new RecapFileProperties(
-			new RecapFileProperties.S3("", "ap-northeast-2", "", false, "", "", 5), 4, 100);
+			new RecapFileProperties.S3("", "ap-northeast-2", "", false, "", "", 5), 4, 100,
+			Duration.ofMinutes(5), Duration.ofDays(30));
 		RecapFilePrepareTasklet tasklet = new RecapFilePrepareTasklet(mock(RecapPublicationRepository.class), noBucket);
 		StepExecution stepExecution = new StepExecution("recapFilePrepareStep",
 			new JobExecution(1L, parameters(MONTH)));
